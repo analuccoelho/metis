@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { estimateCredit } from '../src/main/resources/web/credit.mjs';
+import { estimateCredit } from '../src/main/resources/web/conta/credit.mjs';
 
 const scenario = {
   principal: 200_000, term: 12, monthlyRate: 2, income: 368_333.33,

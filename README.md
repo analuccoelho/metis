@@ -6,21 +6,21 @@ Protótipo funcional de fintech para o **Hackathon Conectadas 2026 — Crédito 
 
 ### Demonstração com o JAR
 
-Com Java 21 instalado, abra o PowerShell na pasta do arquivo e execute:
+Extraia o ZIP. No Windows, abra `Iniciar-Metis.cmd` na pasta extraída com Java 21 instalado. O iniciador escolhe uma porta livre e imprime o endereço. Em qualquer sistema, também é possível abrir o terminal nessa pasta e executar:
 
 ```powershell
 java -jar .\metis-demo.jar
 ```
 
-Abra [localhost:8080](http://localhost:8080). Use somente dados fictícios. O servidor é local e atende uma única conta de teste. Para trocar a porta, defina `$env:METIS_PORT = '8081'` antes de iniciar. `METIS_DATA` define onde o livro de movimentações e as chaves são guardados. O padrão é `data/` na pasta em que o processo roda. As antigas variáveis `LASTRO_PORT` e `LASTRO_DATA` continuam aceitas.
+Abra o endereço impresso no terminal. O comando direto usa [localhost:8080](http://localhost:8080) por padrão. A página pública fica em `/`, a conta em `/conta` e o cadastro em `/conta#cadastro`. Use somente dados fictícios. O servidor é local e atende uma única conta de teste. Para trocar a porta, defina `$env:METIS_PORT = '8081'` antes de iniciar. `METIS_DATA` define onde o livro de movimentações e as chaves são guardados. O padrão é `data/` na pasta em que o processo roda. As antigas variáveis `LASTRO_PORT` e `LASTRO_DATA` continuam aceitas.
 
 ### Desenvolvimento no IntelliJ IDEA
 
-1. Abra a pasta `metis`, que contém o `pom.xml`, como projeto Maven. Selecione **JDK 21** no SDK do projeto e na configuração de execução.
+1. Abra a pasta extraída que contém o `pom.xml`, como projeto Maven. Selecione **JDK 21** no SDK do projeto e na configuração de execução.
 2. Execute o método `main` em `src/main/java/br/com/metis/MetisApplication.java`, com a raiz do projeto como diretório de trabalho.
 3. Abra [localhost:8080](http://localhost:8080). A interface é servida pela mesma aplicação que oferece a API.
 
-Alternativas com o **JDK 21 completo** incluem `powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1` no Windows e `sh run.sh` no Linux/macOS. Para empacotar com Maven use `mvn package` e execute `java -jar target/metis-0.5.0-SNAPSHOT.jar`. A primeira resolução dos plugins Maven pode exigir acesso à internet.
+Alternativas com o **JDK 21 completo** incluem `powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1` no Windows e `sh run.sh` no Linux/macOS. Para empacotar com Maven use `mvn package` e execute `java -jar target/metis-0.6.0-SNAPSHOT.jar`. A primeira resolução dos plugins Maven pode exigir acesso à internet.
 
 ## Estrutura do projeto
 
@@ -29,7 +29,9 @@ Alternativas com o **JDK 21 completo** incluem `powershell -NoProfile -Execution
 - `br.com.metis.profile` valida e persiste o cadastro demonstrativo.
 - `br.com.metis.ledger` registra as movimentações, calcula o saldo e fornece o retrato financeiro.
 - `br.com.metis.passport` monta, assina e verifica o passaporte.
-- `br.com.metis.shared` contém a serialização JSON comum. Em `src/main/resources/web`, `index.html` e `styles.css` estruturam a interface, `app.js` coordena as telas e `profile.mjs` e `credit.mjs` contêm os fluxos específicos.
+- `br.com.metis.shared` contém a serialização JSON comum.
+- `src/main/resources/web/site` contém a porta de entrada pública e o menu responsivo.
+- `src/main/resources/web/conta` contém a área demonstrativa, seus módulos e as rotas de tela. Os links usam fragmentos para suportar atualização, cópia da URL e navegação Voltar/Avançar dentro da conta.
 
 ## Arquitetura e semântica da demo
 
@@ -75,7 +77,7 @@ Os campos de formulário são codificados como URL. O envelope carrega o objeto 
 
 ## Roteiro de apresentação
 
-0. Na tela inicial, clique em **Cadastrar perfil**, informe um nome e uma atividade fictícios e clique em **Cadastrar perfil**. Use **Ir para minha conta** para conferir a saudação. Recarregue a página para confirmar a persistência.
+0. Comece no site público. Clique em **Abrir conta demo**, informe um nome e uma atividade fictícios e clique em **Cadastrar perfil**. Use **Ir para minha conta** para conferir a saudação. Recarregue a página para confirmar a persistência.
 1. Comece com o saldo inicial de **R$ 1.240,00**. Na Área Pix, simule receber **R$ 100,00**. Mostre **R$ 1.340,00** no extrato e o mesmo lançamento em Meu negócio.
 2. Registre outra venda em dinheiro, de **R$ 60,00**, e um custo de material, de **R$ 25,00**. Abra o passaporte, selecione junho a dezembro e emita. Na tabela de dezembro, compare conta simulada e lançamentos autodeclarados.
 3. Exporte o JSON e verifique na área Verificar passaporte. Salve uma cópia, altere o nome fictício ou um total no objeto `payload` e mostre que a cópia é rejeitada. A banca vê a integridade do histórico e de onde vieram os dados.
@@ -86,7 +88,7 @@ Antes de apresentar, confira impressão, exportação e reimportação do JSON n
 
 ## Git e colaboração
 
-O pacote inclui um arquivo `metis-historico.bundle` com a branch `feat/metis-demo` e as tags `v0.3-baseline`, `v0.4-demo-rc1` e `v0.5-demo-rc1`. Para abrir uma cópia versionada com o Git, execute no PowerShell:
+O pacote inclui um arquivo `metis-historico.bundle` com a branch `feat/metis-demo` e as tags `v0.3-baseline`, `v0.4-demo-rc1`, `v0.5-demo-rc1` e `v0.6-web-rc1`. Para abrir uma cópia versionada com o Git, execute no PowerShell:
 
 ```powershell
 git clone -b feat/metis-demo .\metis-historico.bundle metis-git

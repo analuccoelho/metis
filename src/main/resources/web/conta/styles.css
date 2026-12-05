@@ -897,3 +897,13 @@ a.btn {
 #account-greeting, #card-holder, #p-person, #p-activity {
   overflow-wrap: anywhere;
 }
+
+.site-return {
+  align-self: start;
+  color: inherit;
+  text-decoration: none;
+}
+
+.site-return:hover {
+  text-decoration: underline;
+}

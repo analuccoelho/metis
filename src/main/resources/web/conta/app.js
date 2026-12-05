@@ -1,5 +1,6 @@
 import { estimateCredit } from './credit.mjs';
 import { setupProfile } from './profile.mjs';
+import { accountHash, accountScreen } from './routes.mjs';
 
 const $ = id => document.getElementById(id);
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -73,7 +74,7 @@ function savePreferences() {
   }
 }
 
-function go(id) {
+function showScreen(id, focus = true) {
   document.querySelectorAll('.screen').forEach(element => element.classList.toggle('active', element.id === id));
   document.querySelectorAll('nav [data-go]').forEach(button => {
     const current = button.dataset.go === id;
@@ -81,10 +82,25 @@ function go(id) {
     if (current) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
-  window.scrollTo(0, 0);
-  $(id).querySelector('h1')?.focus({ preventScroll: true });
-  window.speechSynthesis?.cancel();
+  if (focus) {
+    window.scrollTo(0, 0);
+    $(id).querySelector('h1')?.focus({ preventScroll: true });
+    window.speechSynthesis?.cancel();
+  }
 }
+
+function go(id) {
+  const hash = accountHash(id);
+  if (!hash) return;
+  if (accountScreen(location.hash) !== id) history.pushState(null, '', hash);
+  showScreen(id);
+}
+
+window.addEventListener('hashchange', () => showScreen(accountScreen(location.hash)));
+document.querySelector('.skip').onclick = event => {
+  event.preventDefault();
+  $('principal').focus();
+};
 
 document.querySelectorAll('[data-go]').forEach(button => {
   button.onclick = () => {
@@ -561,5 +577,6 @@ async function loadState() {
   }
 }
 $('reload-demo').onclick = loadState;
+showScreen(accountScreen(location.hash), Boolean(location.hash));
 setupProfile(api, go);
 loadState();

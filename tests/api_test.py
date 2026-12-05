@@ -77,7 +77,7 @@ class DemoApiTest(unittest.TestCase):
     def test_seed_persistence_reset_and_static_files(self):
         self.assertEqual(self.api("health")["mode"], "DEMO")
         self.assertIn("<title>Métis", self.request("/"))
-        self.assertIn("estimateCredit", self.request("/credit.mjs"))
+        self.assertIn("estimateCredit", self.request("/conta/credit.mjs"))
         initial = self.api("demo/state")
         self.assertEqual(initial["balanceCents"], 124000)
         self.assertEqual(len(initial["entries"]), 30)
@@ -135,9 +135,25 @@ class DemoApiTest(unittest.TestCase):
         self.assertEqual(self.issue("2026-12", "2026-12")["payload"]["entryCount"], 2)
         self.assertEqual(self.api("demo/state")["balanceCents"], 131777)
 
+    def test_public_site_links_to_account_screens(self):
+        landing = self.request("/")
+        self.assertIn("Seu trabalho tem história.", landing)
+        self.assertIn('href="/conta#cadastro"', landing)
+        self.assertIn('href="/conta#passaporte"', landing)
+        self.assertIn('href="/conta#pix"', landing)
+        self.assertIn('name="viewport"', landing)
+        self.assertIn("mobile-menu", self.request("/site/site.css"))
+        self.assertIn("Escape", self.request("/site/site.mjs"))
+        account = self.request("/conta/")
+        self.assertIn('id="profile-form"', account)
+        self.assertIn('src="/conta/app.js"', account)
+        self.assertIn("accountScreen", self.request("/conta/routes.mjs"))
+        self.assertIn("/api/demo/state", self.request("/conta/app.js"))
+        self.request("/site/missing.css", status=404)
+
     def test_registration_persists_and_feeds_signed_passport(self):
-        self.assertIn("Cadastro demonstrativo", self.request("/"))
-        self.assertIn("/api/demo/profile", self.request("/profile.mjs"))
+        self.assertIn("Cadastro demonstrativo", self.request("/conta"))
+        self.assertIn("/api/demo/profile", self.request("/conta/profile.mjs"))
         self.assertFalse(self.api("demo/profile")["registered"])
         original = self.issue()
         fields = {"name": "  Joana Açucena  ", "activity": "Confeitaria artesanal"}

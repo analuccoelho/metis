@@ -197,11 +197,15 @@ public final class MetisHttpHandler implements HttpHandler {
             return;
         }
         String file = switch (path) {
-            case "/", "/index.html" -> "index.html";
-            case "/app.js" -> "app.js";
-            case "/credit.mjs" -> "credit.mjs";
-            case "/profile.mjs" -> "profile.mjs";
-            case "/styles.css" -> "styles.css";
+            case "/", "/index.html" -> "site/index.html";
+            case "/site/site.css" -> "site/site.css";
+            case "/site/site.mjs" -> "site/site.mjs";
+            case "/conta", "/conta/" -> "conta/index.html";
+            case "/conta/app.js", "/app.js" -> "conta/app.js";
+            case "/conta/credit.mjs", "/credit.mjs" -> "conta/credit.mjs";
+            case "/conta/profile.mjs", "/profile.mjs" -> "conta/profile.mjs";
+            case "/conta/routes.mjs", "/routes.mjs" -> "conta/routes.mjs";
+            case "/conta/styles.css", "/styles.css" -> "conta/styles.css";
             default -> null;
         };
         if (file == null) {

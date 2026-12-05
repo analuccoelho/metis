@@ -12,7 +12,7 @@ Extraia o ZIP. No Windows, abra `Iniciar-Metis.cmd` na pasta extraída com Java 
 java -jar .\metis-demo.jar
 ```
 
-Abra o endereço impresso no terminal. O comando direto usa [localhost:8080](http://localhost:8080) por padrão. A página pública fica em `/`, a conta em `/conta` e o cadastro em `/conta#cadastro`. Use somente dados fictícios. O servidor é local e atende uma única conta de teste. Para trocar a porta, defina `$env:METIS_PORT = '8081'` antes de iniciar. `METIS_DATA` define onde o livro de movimentações e as chaves são guardados. O padrão é `data/` na pasta em que o processo roda. As antigas variáveis `LASTRO_PORT` e `LASTRO_DATA` continuam aceitas.
+Abra o endereço impresso no terminal. O comando direto tenta [localhost:8080](http://localhost:8080) por padrão e escolhe uma porta livre se a 8080 estiver ocupada. Uma porta explícita definida por `METIS_PORT` continua sendo respeitada. A página pública fica em `/`, a conta em `/conta` e o cadastro em `/conta#cadastro`. Use somente dados fictícios. O servidor é local e atende uma única conta de teste. Para trocar a porta, defina `$env:METIS_PORT = '8081'` antes de iniciar. `METIS_DATA` define onde o livro de movimentações e as chaves são guardados. O padrão é `data/` na pasta em que o processo roda. As antigas variáveis `LASTRO_PORT` e `LASTRO_DATA` continuam aceitas.
 
 ### Desenvolvimento no IntelliJ IDEA
 

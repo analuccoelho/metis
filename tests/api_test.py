@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -23,12 +24,18 @@ class DemoApiTest(unittest.TestCase):
         self.opener = build_opener(ProxyHandler({}))
         self.start_server()
 
-    def start_server(self):
+    def start_server(self, port="0"):
+        environment = {**os.environ, "METIS_DATA": self.directory.name}
+        environment.pop("LASTRO_PORT", None)
+        if port is None:
+            environment.pop("METIS_PORT", None)
+        else:
+            environment["METIS_PORT"] = port
         self.log = tempfile.TemporaryFile(mode="w+t")
         self.addCleanup(self.log.close)
         self.server = subprocess.Popen(
             ["java", "-jar", sys.argv[1]], stdout=self.log, stderr=subprocess.STDOUT,
-            env={**os.environ, "METIS_PORT": "0", "METIS_DATA": self.directory.name},
+            env=environment,
         )
         self.addCleanup(self.stop_server, self.server)
         for _ in range(100):
@@ -134,6 +141,17 @@ class DemoApiTest(unittest.TestCase):
         self.api("demo/manual", {**data, "distinctSale": "true"})
         self.assertEqual(self.issue("2026-12", "2026-12")["payload"]["entryCount"], 2)
         self.assertEqual(self.api("demo/state")["balanceCents"], 131777)
+
+    def test_default_port_collision_falls_back_to_a_free_port(self):
+        self.stop_server(self.server)
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as busy:
+            busy.bind(("127.0.0.1", 8080))
+            busy.listen()
+            self.start_server(port=None)
+            self.assertFalse(self.url.endswith(":8080"))
+            self.assertEqual(self.api("health")["status"], "UP")
+            self.log.seek(0)
+            self.assertIn("Porta padrão 8080 indisponível", self.log.read())
 
     def test_public_site_links_to_account_screens(self):
         landing = self.request("/")

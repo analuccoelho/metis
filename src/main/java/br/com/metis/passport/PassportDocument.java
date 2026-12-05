@@ -1,4 +1,8 @@
-package br.com.lastro;
+package br.com.metis.passport;
+
+import br.com.metis.ledger.DemoLedger;
+import br.com.metis.profile.DemoProfile;
+import br.com.metis.shared.Json;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -7,20 +11,21 @@ import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
 
-record PassportDocument(String id, Instant issuedAt, YearMonth from, YearMonth to,
-                        List<DemoLedger.Entry> entries) {
+public record PassportDocument(String id, Instant issuedAt, YearMonth from, YearMonth to,
+                        DemoProfile profile, List<DemoLedger.Entry> entries) {
     static final String TYPE = "METIS-DEMO";
     static final int VERSION = 1;
-    static final String PREFIX = "{\"type\":\"METIS-DEMO\",\"schemaVersion\":1,";
+    public static final String PREFIX = "{\"type\":\"METIS-DEMO\",\"schemaVersion\":1,";
 
-    static PassportDocument create(DemoLedger ledger, YearMonth from, YearMonth to, Clock clock) {
+    public static PassportDocument create(DemoLedger ledger, DemoProfile profile,
+                                          YearMonth from, YearMonth to, Clock clock) {
         if (from.isBefore(DemoLedger.FIRST_MONTH) || to.isAfter(YearMonth.from(DemoLedger.REFERENCE_DATE))
                 || to.isBefore(from)) {
             throw new IllegalArgumentException("Selecione um período entre junho e dezembro de 2026.");
         }
         var entries = ledger.snapshot(from, to);
         if (entries.isEmpty()) throw new IllegalArgumentException("Nenhuma movimentação no período selecionado.");
-        return new PassportDocument(UUID.randomUUID().toString(), clock.instant(), from, to, entries);
+        return new PassportDocument(UUID.randomUUID().toString(), clock.instant(), from, to, profile, entries);
     }
 
     String payload(String issuerId) {
@@ -35,7 +40,8 @@ record PassportDocument(String id, Instant issuedAt, YearMonth from, YearMonth t
         return "{\"type\":" + Json.text(TYPE) + ",\"schemaVersion\":" + VERSION
                 + ",\"id\":" + Json.text(id) + ",\"issuerId\":" + Json.text(issuerId)
                 + ",\"issuer\":\"Métis\",\"issuedAt\":" + Json.text(issuedAt.toString())
-                + ",\"person\":\"Mariana Alves (fictícia)\",\"activity\":\"Manicure autônoma\",\"currency\":\"BRL\""
+                + ",\"person\":" + Json.text(profile.name() + " (fictícia)")
+                + ",\"activity\":" + Json.text(profile.activity()) + ",\"currency\":\"BRL\""
                 + ",\"from\":" + Json.text(from.toString()) + ",\"to\":" + Json.text(to.toString())
                 + ",\"referenceDate\":" + Json.text(DemoLedger.REFERENCE_DATE.toString())
                 + ",\"entryCount\":" + entries.size() + ",\"monthly\":" + monthly
@@ -43,7 +49,7 @@ record PassportDocument(String id, Instant issuedAt, YearMonth from, YearMonth t
                 + ",\"limitations\":\"Dados fictícios. A assinatura autentica o emissor local e protege o conteúdo. Não certifica renda.\"}";
     }
 
-    String signedBy(PassportService issuer) throws Exception {
+    public String signedBy(PassportService issuer) throws Exception {
         String issuerId = issuer.id();
         String payload = payload(issuerId);
         return "{\"algorithm\":\"Ed25519\",\"issuerId\":" + Json.text(issuerId)

@@ -876,3 +876,24 @@ a.btn {
 [hidden] {
   display: none !important;
 }
+
+.profile-card {
+  max-width: 40rem;
+}
+
+.profile-card dd {
+  margin: 4px 0 16px;
+  overflow-wrap: anywhere;
+}
+
+.profile-card dt {
+  font-weight: 700;
+}
+
+#profile-status:not(:empty) {
+  margin-top: 16px;
+}
+
+#account-greeting, #card-holder, #p-person, #p-activity {
+  overflow-wrap: anywhere;
+}

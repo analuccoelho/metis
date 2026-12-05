@@ -1,4 +1,5 @@
 import { estimateCredit } from './credit.mjs';
+import { setupProfile } from './profile.mjs';
 
 const $ = id => document.getElementById(id);
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -44,7 +45,9 @@ async function api(path, fields) {
   }
   if (!response.ok) {
     const result = await response.json().catch(() => ({}));
-    throw new Error(result.error || 'Operação indisponível. Tente novamente.');
+    const failure = new Error(result.error || 'Operação indisponível. Tente novamente.');
+    failure.status = response.status;
+    throw failure;
   }
   return response.json();
 }
@@ -334,6 +337,8 @@ $('receive-form').onsubmit = async event => {
 
 function showPassport(document) {
   const payload = document.payload;
+  $('p-person').textContent = payload.person;
+  $('p-activity').textContent = payload.activity;
   const closed = payload.monthly.filter(month => !month.partial);
   const average = averages(closed.map(month => ({
     sale: month.bank.salesCents + month.imported.salesCents + month.declared.salesCents,
@@ -537,7 +542,7 @@ $('read-current').onclick = speak;
 $('stop-read').onclick = () => window.speechSynthesis?.cancel();
 
 $('reset-demo').onclick = () => {
-  if (operationInProgress || !window.confirm('Restaurar os dados fictícios iniciais?')) return;
+  if (operationInProgress || !window.confirm('Restaurar movimentações e preferências iniciais? O cadastro será preservado.')) return;
   runAction('global-status', async () => {
     await api('/api/demo/reset', '');
     localStorage.setItem(storageKey, JSON.stringify({ checks: meiSteps.map(() => false), cardBlocked: false, preferences: {} }));
@@ -556,4 +561,5 @@ async function loadState() {
   }
 }
 $('reload-demo').onclick = loadState;
+setupProfile(api, go);
 loadState();

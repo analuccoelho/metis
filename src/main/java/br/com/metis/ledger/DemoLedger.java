@@ -1,4 +1,6 @@
-package br.com.lastro;
+package br.com.metis.ledger;
+
+import br.com.metis.shared.Json;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -14,14 +16,14 @@ import java.util.Set;
 import java.util.UUID;
 
 /** Livro de demonstração de uma única conta. Histórico importado não altera saldo. */
-final class DemoLedger {
-    static final LocalDate REFERENCE_DATE = LocalDate.parse("2026-12-05");
-    static final YearMonth FIRST_MONTH = YearMonth.of(2026, 6);
+public final class DemoLedger {
+    public static final LocalDate REFERENCE_DATE = LocalDate.parse("2026-12-05");
+    public static final YearMonth FIRST_MONTH = YearMonth.of(2026, 6);
     static final long OPENING_BALANCE = 124_000;
     private static final int MAX_ENTRIES = 2000;
     private static final Set<String> KINDS = Set.of("sale", "cost", "draw", "transfer");
 
-    record Entry(String id, LocalDate date, String description, long cents,
+    public record Entry(String id, LocalDate date, String description, long cents,
                  String kind, String source, long bankDelta, boolean voided) {
         Entry voidEntry() {
             return new Entry(id, date, description, cents, kind, source, bankDelta, true);
@@ -52,19 +54,19 @@ final class DemoLedger {
     private final Path file;
     private List<Entry> entries;
 
-    DemoLedger(Path directory) throws IOException {
+    public DemoLedger(Path directory) throws IOException {
         Files.createDirectories(directory);
         file = directory.resolve("demo-ledger.tsv");
         entries = Files.exists(file) ? Files.readAllLines(file).stream().map(Entry::parse).toList() : seed();
     }
 
-    synchronized String state() {
+    public synchronized String state() {
         return "{\"balanceCents\":" + balance() + ",\"openingBalanceCents\":" + OPENING_BALANCE
                 + ",\"referenceDate\":" + Json.text(REFERENCE_DATE.toString())
                 + ",\"entries\":" + Json.array(entries, Entry::json) + "}";
     }
 
-    synchronized List<Entry> snapshot(YearMonth from, YearMonth to) {
+    public synchronized List<Entry> snapshot(YearMonth from, YearMonth to) {
         return entries.stream().filter(entry -> !entry.voided())
                 .filter(entry -> !YearMonth.from(entry.date()).isBefore(from)
                         && !YearMonth.from(entry.date()).isAfter(to))
@@ -72,7 +74,7 @@ final class DemoLedger {
                 .toList();
     }
 
-    synchronized void pix(String id, long cents, String operation) throws IOException {
+    public synchronized void pix(String id, long cents, String operation) throws IOException {
         requireOperationId(id);
         if (cents < 1 || cents > 10_000_000) throw new IllegalArgumentException("Informe um Pix entre R$ 0,01 e R$ 100.000,00.");
         Entry entry = switch (operation) {
@@ -87,7 +89,7 @@ final class DemoLedger {
         }
     }
 
-    synchronized void manual(String id, LocalDate date, String description, long cents, String kind,
+    public synchronized void manual(String id, LocalDate date, String description, long cents, String kind,
                              boolean distinctSale) throws IOException {
         requireOperationId(id);
         String text = description.strip();
@@ -106,14 +108,14 @@ final class DemoLedger {
         append(entry);
     }
 
-    synchronized void voidManual(String id) throws IOException {
+    public synchronized void voidManual(String id) throws IOException {
         Entry entry = entries.stream().filter(item -> item.id().equals(id) && item.source().equals("DECLARED"))
                 .findFirst().orElseThrow(() -> new IllegalArgumentException("Registro declarado não encontrado."));
         if (entry.voided()) return;
         save(entries.stream().map(item -> item.equals(entry) ? item.voidEntry() : item).toList());
     }
 
-    synchronized int importSeed() throws IOException {
+    public synchronized int importSeed() throws IOException {
         var ids = entries.stream().map(Entry::id).collect(java.util.stream.Collectors.toSet());
         var additions = seed().stream().filter(entry -> !ids.contains(entry.id())).toList();
         if (!additions.isEmpty()) {
@@ -124,7 +126,7 @@ final class DemoLedger {
         return additions.size();
     }
 
-    synchronized void reset() throws IOException {
+    public synchronized void reset() throws IOException {
         save(seed());
     }
 
@@ -186,7 +188,7 @@ final class DemoLedger {
         return List.copyOf(result);
     }
 
-    static final class Conflict extends IllegalArgumentException {
+    public static final class Conflict extends IllegalArgumentException {
         Conflict(String message) { super(message); }
     }
 }

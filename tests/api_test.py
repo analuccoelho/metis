@@ -135,6 +135,49 @@ class DemoApiTest(unittest.TestCase):
         self.assertEqual(self.issue("2026-12", "2026-12")["payload"]["entryCount"], 2)
         self.assertEqual(self.api("demo/state")["balanceCents"], 131777)
 
+    def test_registration_persists_and_feeds_signed_passport(self):
+        self.assertIn("Cadastro demonstrativo", self.request("/"))
+        self.assertIn("/api/demo/profile", self.request("/profile.mjs"))
+        self.assertFalse(self.api("demo/profile")["registered"])
+        original = self.issue()
+        fields = {"name": "  Joana Açucena  ", "activity": "Confeitaria artesanal"}
+        expected = {"registered": True, "profile": {"name": fields["name"].strip(), "activity": fields["activity"]}}
+        self.assertEqual(self.api("demo/profile", fields, status=201), expected)
+        self.assertEqual(self.api("demo/profile", fields), expected)
+        self.assertEqual(self.api("demo/profile"), expected)
+        self.add_pix(1200, "receive")
+        self.stop_server(self.server)
+        self.start_server()
+        self.assertEqual(self.api("demo/profile"), expected)
+        issued = self.issue()
+        self.assertEqual(issued["payload"]["person"], "Joana Açucena (fictícia)")
+        self.assertEqual(issued["payload"]["activity"], fields["activity"])
+        self.assertTrue(self.verify(issued)["valid"])
+        self.assertEqual(original["payload"]["person"], "Mariana Alves (fictícia)")
+        self.assertTrue(self.verify(original)["valid"])
+        self.api("demo/reset", "")
+        self.assertEqual(self.api("demo/state")["balanceCents"], 124000)
+        self.assertEqual(self.api("demo/profile"), expected)
+
+    def test_registration_validation_and_concurrent_conflict(self):
+        self.api("demo/profile", {"name": " ", "activity": "Confeitaria"}, status=400)
+        self.api("demo/profile", {"name": "Joana\nAlves", "activity": "Confeitaria"}, status=400)
+        self.api("demo/profile", {"name": "Joana Alves", "activity": "a" * 81}, status=400)
+        self.assertFalse(self.api("demo/profile")["registered"])
+
+        def register(name):
+            fields = {"name": name, "activity": "Confeitaria"}
+            try:
+                with self.opener.open(self.url + "/api/demo/profile", urlencode(fields).encode(), timeout=5) as response:
+                    return response.status, name
+            except HTTPError as error:
+                return error.code, name
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            results = sorted(pool.map(register, ["Joana Alves", "Lia Dias"]))
+        self.assertEqual([status for status, _ in results], [201, 409])
+        self.assertEqual(self.api("demo/profile")["profile"]["name"], results[0][1])
+
     def test_document_verification_and_period(self):
         self.issue("2026-12", "2026-12", status=400)
         self.issue("2026-11", "2026-10", status=400)

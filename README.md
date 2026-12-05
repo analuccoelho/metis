@@ -17,15 +17,25 @@ Abra [localhost:8080](http://localhost:8080). Use somente dados fictícios. O se
 ### Desenvolvimento no IntelliJ IDEA
 
 1. Abra a pasta `metis`, que contém o `pom.xml`, como projeto Maven. Selecione **JDK 21** no SDK do projeto e na configuração de execução.
-2. Execute o método `main` em `src/main/java/br/com/lastro/LastroApplication.java`, com a raiz do projeto como diretório de trabalho.
+2. Execute o método `main` em `src/main/java/br/com/metis/MetisApplication.java`, com a raiz do projeto como diretório de trabalho.
 3. Abra [localhost:8080](http://localhost:8080). A interface é servida pela mesma aplicação que oferece a API.
 
-Alternativas com o **JDK 21 completo** incluem `powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1` no Windows e `sh run.sh` no Linux/macOS. Para empacotar com Maven use `mvn package` e execute `java -jar target/metis-0.4.0-SNAPSHOT.jar`. A primeira resolução dos plugins Maven pode exigir acesso à internet.
+Alternativas com o **JDK 21 completo** incluem `powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1` no Windows e `sh run.sh` no Linux/macOS. Para empacotar com Maven use `mvn package` e execute `java -jar target/metis-0.5.0-SNAPSHOT.jar`. A primeira resolução dos plugins Maven pode exigir acesso à internet.
+
+## Estrutura do projeto
+
+- `br.com.metis.MetisApplication` inicializa o servidor local.
+- `br.com.metis.web` recebe as requisições HTTP, valida a entrada e publica os arquivos do navegador.
+- `br.com.metis.profile` valida e persiste o cadastro demonstrativo.
+- `br.com.metis.ledger` registra as movimentações, calcula o saldo e fornece o retrato financeiro.
+- `br.com.metis.passport` monta, assina e verifica o passaporte.
+- `br.com.metis.shared` contém a serialização JSON comum. Em `src/main/resources/web`, `index.html` e `styles.css` estruturam a interface, `app.js` coordena as telas e `profile.mjs` e `credit.mjs` contêm os fluxos específicos.
 
 ## Arquitetura e semântica da demo
 
 | Fluxo | Implementação | Escopo |
 |---|---|---|
+| Cadastro | Formulário do navegador, validação na API Java e gravação em `data/demo-profile.txt` | Um perfil fictício por instalação. O nome e a atividade aparecem na conta e nas próximas emissões do passaporte. |
 | Conta, Pix, extrato e negócio | Livro único, centavos inteiros, estado gravado no servidor, confirmação de Pix e identificador idempotente | Saldo e operações fictícios. Extrato histórico importado e registros manuais não alteram o saldo bancário. |
 | Caixa | Vendas, custos, retiradas e transferências próprias. Importação do extrato incluído por identificadores estáveis. Anulação preserva registro e retira seu valor dos totais. | Uma venda manual que coincide em data e valor com um Pix já recebido exige confirmação de que é outra venda. Conciliação completa e importação de arquivos externos seguem pendentes. |
 | Passaporte | Período selecionável, ID único, versão de esquema, totais por mês e fonte, assinatura Ed25519, exportação JSON e impressão | Assinado a partir do livro no servidor. Só há confiança em documentos emitidos pela chave local. O PDF é uma impressão do conteúdo do JSON. |
@@ -35,7 +45,7 @@ Alternativas com o **JDK 21 completo** incluem `powershell -NoProfile -Execution
 
 O livro utiliza gravação por substituição atômica e controla operações concorrentes dentro de um processo Java. Use um processo por diretório de dados. O backend deriva o snapshot a partir dos registros ativos e omite descrições individuais do JSON. Dezembro de 2026 é parcial. Os totais do período incluem o mês corrente, mas médias e simulação de crédito usam meses fechados com dados. A guarda de coincidência Pix/manual não resolve pagamentos distribuídos em datas ou valores diferentes.
 
-O reset restaura os lançamentos fictícios do seed e as preferências deste navegador. A chave do emissor é preservada, então os passaportes já exportados continuam verificáveis. Preserve `data/` no computador emissor e mantenha a chave privada fora do Git. Uma nova instalação gera sua própria chave. Revogação, expiração, distribuição confiável da chave pública, verificação remota, autenticação, banco de dados e integrações financeiras ficam para etapas futuras.
+O reset restaura os lançamentos fictícios do seed e as preferências deste navegador. O cadastro é preservado. Para testar outro cadastro, inicie a demonstração com `METIS_DATA` apontando para uma pasta nova. Sem cadastro, a API mantém Mariana Alves como perfil de exemplo. A chave do emissor é preservada, então os passaportes já exportados continuam verificáveis. Preserve `data/` no computador emissor e mantenha a chave privada fora do Git. Uma nova instalação gera sua própria chave. Revogação, expiração, distribuição confiável da chave pública, verificação remota, autenticação, banco de dados e integrações financeiras ficam para etapas futuras.
 
 A v0.4 abre um livro de demonstração novo. Preferências, checklist e estado de cartão da v0.3 podem ser reaproveitados no mesmo navegador e origem. O histórico financeiro que a v0.3 guardava no navegador não migra para o novo livro. Arquivos antigos assinados continuam verificáveis com o mesmo par de chaves e ficam explicitamente identificados como legados, pois a v0.3 assinava dados fornecidos pelo navegador.
 
@@ -44,6 +54,8 @@ A v0.4 abre um livro de demonstração novo. Preferências, checklist e estado d
 | Método e caminho | Entrada / resposta |
 |---|---|
 | `GET /api/health` | Estado e modo da aplicação |
+| `GET /api/demo/profile` | Informa se há cadastro e retorna o perfil ativo, de exemplo ou cadastrado |
+| `POST /api/demo/profile` | Formulário com `name` e `activity`. Retorna 201 na primeira gravação, 200 ao repetir os mesmos dados e 409 se já houver outro perfil. |
 | `GET /api/demo/state` | Saldo, data de referência e livro |
 | `POST /api/demo/pix` | Formulário com `id` UUID, `cents` e `operation` igual a `receive`, `supplier` ou `personal` |
 | `POST /api/demo/manual` | Formulário com `id` UUID, `date`, `description`, `cents`, `kind` e, quando aplicável, `distinctSale=true` |
@@ -58,11 +70,12 @@ Os campos de formulário são codificados como URL. O envelope carrega o objeto 
 
 - `python tests/api_test.py <caminho-para-o-jar>` inicia e reinicia o servidor em portas efêmeras e cobre seed, saldo, centavos, insuficiência, idempotência concorrente, deduplicação, anulação, período, proveniência, reset, assinatura e adulteração.
 - `node --test tests/credit.test.mjs` cobre uma referência de parcelas Price, taxa zero e déficit no cenário adverso.
-- Execute `br.com.lastro.PassportSelfTest` pela classe de teste no IntelliJ para rodar o teste criptográfico herdado. É um programa independente e não é descoberto pelo Maven como caso JUnit.
-- Resultado desta versão: cinco testes de integração HTTP, dois testes de crédito, um teste criptográfico independente e uma verificação de compatibilidade com documento emitido pela v0.3 passaram. Sete pares de cores de texto foram conferidos por cálculo de contraste. A versão foi compilada e empacotada com os módulos do Java 21. A execução do Maven, PowerShell e IntelliJ e o teste interativo do navegador não foram verificados neste ambiente. A auditoria WCAG não foi realizada.
+- Execute `br.com.metis.passport.PassportSelfTest` pela classe de teste no IntelliJ para rodar o teste criptográfico herdado. É um programa independente e não é descoberto pelo Maven como caso JUnit.
+- O cadastro é exercitado nos testes HTTP, incluindo persistência após reinício, conflito concorrente, rejeição de entrada inválida e uso do perfil no JSON assinado. A execução interativa no navegador, o Maven, o PowerShell e o IntelliJ não foram verificados neste ambiente. A auditoria WCAG permanece pendente.
 
 ## Roteiro de apresentação
 
+0. Na tela inicial, clique em **Cadastrar perfil**, informe um nome e uma atividade fictícios e clique em **Cadastrar perfil**. Use **Ir para minha conta** para conferir a saudação. Recarregue a página para confirmar a persistência.
 1. Comece com o saldo inicial de **R$ 1.240,00**. Na Área Pix, simule receber **R$ 100,00**. Mostre **R$ 1.340,00** no extrato e o mesmo lançamento em Meu negócio.
 2. Registre outra venda em dinheiro, de **R$ 60,00**, e um custo de material, de **R$ 25,00**. Abra o passaporte, selecione junho a dezembro e emita. Na tabela de dezembro, compare conta simulada e lançamentos autodeclarados.
 3. Exporte o JSON e verifique na área Verificar passaporte. Salve uma cópia, altere o nome fictício ou um total no objeto `payload` e mostre que a cópia é rejeitada. A banca vê a integridade do histórico e de onde vieram os dados.
@@ -73,7 +86,7 @@ Antes de apresentar, confira impressão, exportação e reimportação do JSON n
 
 ## Git e colaboração
 
-O pacote inclui um arquivo `metis-historico.bundle` com a branch `feat/metis-demo` e as tags `v0.3-baseline` e `v0.4-demo-rc1`. Para abrir uma cópia versionada com o Git, execute no PowerShell:
+O pacote inclui um arquivo `metis-historico.bundle` com a branch `feat/metis-demo` e as tags `v0.3-baseline`, `v0.4-demo-rc1` e `v0.5-demo-rc1`. Para abrir uma cópia versionada com o Git, execute no PowerShell:
 
 ```powershell
 git clone -b feat/metis-demo .\metis-historico.bundle metis-git

@@ -1,4 +1,4 @@
-package br.com.lastro;
+package br.com.metis.passport;
 import java.nio.file.Files;
 public final class PassportSelfTest {
     public static void main(String[] args) throws Exception {

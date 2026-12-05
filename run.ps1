@@ -6,4 +6,4 @@ $sources = @(Get-ChildItem 'src/main/java' -Recurse -Filter '*.java' | ForEach-O
 & javac -encoding UTF-8 --release 21 -d $out @sources
 if ($LASTEXITCODE -ne 0) { throw 'Falha na compilação.' }
 Copy-Item 'src/main/resources/web' -Destination $out -Recurse -Force
-& java -cp $out br.com.lastro.LastroApplication
+& java -cp $out br.com.metis.MetisApplication

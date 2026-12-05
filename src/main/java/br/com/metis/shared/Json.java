@@ -1,14 +1,14 @@
-package br.com.lastro;
+package br.com.metis.shared;
 
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /** Serialização dos DTOs fixos da demo, sem biblioteca externa. */
-final class Json {
+public final class Json {
     private Json() {}
 
-    static String text(String input) {
+    public static String text(String input) {
         var result = new StringBuilder("\"");
         input.codePoints().forEach(cp -> {
             switch (cp) {
@@ -28,7 +28,7 @@ final class Json {
         return result.append('"').toString();
     }
 
-    static <T> String array(List<T> values, Function<T, String> serializer) {
+    public static <T> String array(List<T> values, Function<T, String> serializer) {
         return values.stream().map(serializer).collect(Collectors.joining(",", "[", "]"));
     }
 }

@@ -1,9 +1,15 @@
-package br.com.lastro;
+package br.com.metis.web;
+
+import br.com.metis.ledger.DemoLedger;
+import br.com.metis.passport.PassportDocument;
+import br.com.metis.passport.PassportService;
+import br.com.metis.profile.DemoProfile;
+import br.com.metis.profile.DemoProfileStore;
+import br.com.metis.shared.Json;
 
 import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -15,34 +21,24 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.Executors;
 
-public final class LastroApplication {
+public final class MetisHttpHandler implements HttpHandler {
     private static final int MAX_BODY = 256_000;
     private final DemoLedger ledger;
     private final PassportService issuer;
 
-    private LastroApplication(Path directory) throws Exception {
+    private final DemoProfileStore profiles;
+    private final Set<String> hosts;
+
+    public MetisHttpHandler(Path directory, Set<String> hosts) throws Exception {
+        this.hosts = Set.copyOf(hosts);
         ledger = new DemoLedger(directory);
         issuer = PassportService.open(directory);
+        profiles = new DemoProfileStore(directory);
     }
 
-    public static void main(String[] args) throws Exception {
-        int port = Integer.parseInt(System.getenv().getOrDefault("METIS_PORT",
-                System.getenv().getOrDefault("LASTRO_PORT", "8080")));
-        Path directory = Path.of(System.getenv().getOrDefault("METIS_DATA",
-                System.getenv().getOrDefault("LASTRO_DATA", "data")));
-        var app = new LastroApplication(directory);
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
-        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
-        Set<String> hosts = Set.of("localhost:" + server.getAddress().getPort(),
-                "127.0.0.1:" + server.getAddress().getPort());
-        server.createContext("/", exchange -> app.handle(exchange, hosts));
-        server.start();
-        System.out.println("Métis demo: http://localhost:" + server.getAddress().getPort());
-    }
-
-    private void handle(HttpExchange exchange, Set<String> hosts) throws IOException {
+    @Override
+    public void handle(HttpExchange exchange) throws IOException {
         var response = exchange.getResponseHeaders();
         response.set("X-Content-Type-Options", "nosniff");
         response.set("Cache-Control", "no-store");
@@ -55,8 +51,10 @@ public final class LastroApplication {
                 return;
             }
             route(exchange);
-        } catch (DemoLedger.Conflict failure) {
+        } catch (DemoLedger.Conflict | DemoProfileStore.AlreadyRegistered failure) {
             error(exchange, 409, failure.getMessage());
+        } catch (DemoProfile.Invalid failure) {
+            error(exchange, 400, failure.getMessage());
         } catch (DateTimeParseException | NumberFormatException failure) {
             error(exchange, 400, "Confira a data e os valores informados.");
         } catch (IllegalArgumentException failure) {
@@ -74,6 +72,10 @@ public final class LastroApplication {
         String method = exchange.getRequestMethod();
         if (!path.startsWith("/api/")) {
             staticFile(exchange, path, method);
+            return;
+        }
+        if (path.equals("/api/demo/profile")) {
+            profile(exchange, method);
             return;
         }
         if (path.equals("/api/health") || path.equals("/api/demo/state")) {
@@ -94,7 +96,8 @@ public final class LastroApplication {
             case "/api/passports/verify" -> verify(exchange, input);
             case "/api/passports/issue" -> {
                 var fields = form(input);
-                var document = PassportDocument.create(ledger, YearMonth.parse(field(fields, "from")),
+                var document = PassportDocument.create(ledger, profiles.registered().orElse(DemoProfile.SAMPLE),
+                        YearMonth.parse(field(fields, "from")),
                         YearMonth.parse(field(fields, "to")), Clock.systemUTC());
                 json(exchange, document.signedBy(issuer));
             }
@@ -120,6 +123,31 @@ public final class LastroApplication {
             }
             default -> error(exchange, 404, "Rota não encontrada.");
         }
+    }
+
+    private void profile(HttpExchange exchange, String method) throws IOException {
+        switch (method) {
+            case "GET" -> json(exchange, profileResponse());
+            case "POST" -> {
+                String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+                if (contentType == null || !contentType.split(";", 2)[0].strip()
+                        .equalsIgnoreCase("application/x-www-form-urlencoded")) {
+                    error(exchange, 415, "Envie o formulário de cadastro.");
+                    return;
+                }
+                var input = form(readBody(exchange));
+                boolean created = profiles.register(new DemoProfile(input.get("name"), input.get("activity")));
+                send(exchange, created ? 201 : 200, "application/json",
+                        profileResponse().getBytes(StandardCharsets.UTF_8));
+            }
+            default -> methodNotAllowed(exchange, "GET, POST");
+        }
+    }
+
+    private String profileResponse() {
+        var profile = profiles.registered();
+        return "{\"registered\":" + profile.isPresent()
+                + ",\"profile\":" + profile.orElse(DemoProfile.SAMPLE).json() + "}";
     }
 
     private void verify(HttpExchange exchange, String input) throws Exception {
@@ -172,6 +200,7 @@ public final class LastroApplication {
             case "/", "/index.html" -> "index.html";
             case "/app.js" -> "app.js";
             case "/credit.mjs" -> "credit.mjs";
+            case "/profile.mjs" -> "profile.mjs";
             case "/styles.css" -> "styles.css";
             default -> null;
         };
@@ -179,7 +208,7 @@ public final class LastroApplication {
             error(exchange, 404, "Página não encontrada.");
             return;
         }
-        try (var resource = LastroApplication.class.getResourceAsStream("/web/" + file)) {
+        try (var resource = MetisHttpHandler.class.getResourceAsStream("/web/" + file)) {
             if (resource == null) throw new IOException("Recurso ausente");
             String type = (file.endsWith(".js") || file.endsWith(".mjs")) ? "text/javascript"
                     : file.endsWith(".css") ? "text/css" : "text/html";

@@ -1,0 +1,39 @@
+package br.com.lastro;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.*;
+import java.security.spec.*;
+import java.util.Base64;
+import java.util.HexFormat;
+
+/** Demo-only issuer. Signs a snapshot, not the underlying income. */
+final class PassportService {
+    private final KeyPair keys;
+    private static final byte[] DOMAIN = "LASTRO-DEMO-v1\n".getBytes(StandardCharsets.UTF_8);
+    private PassportService(KeyPair keys) { this.keys = keys; }
+    static PassportService open(Path dir) throws Exception {
+        Files.createDirectories(dir);
+        Path priv = dir.resolve("issuer-private.pk8"), pub = dir.resolve("issuer-public.der");
+        if (Files.exists(priv) || Files.exists(pub)) {
+            if (!Files.exists(priv) || !Files.exists(pub)) throw new IllegalStateException("Par de chaves incompleto");
+            var f = KeyFactory.getInstance("Ed25519");
+            return new PassportService(new KeyPair(f.generatePublic(new X509EncodedKeySpec(Files.readAllBytes(pub))), f.generatePrivate(new PKCS8EncodedKeySpec(Files.readAllBytes(priv)))));
+        }
+        var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        Files.write(priv, pair.getPrivate().getEncoded(), StandardOpenOption.CREATE_NEW);
+        Files.write(pub, pair.getPublic().getEncoded(), StandardOpenOption.CREATE_NEW);
+        return new PassportService(pair);
+    }
+    String id() throws GeneralSecurityException {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(keys.getPublic().getEncoded()));
+    }
+    String sign(byte[] payload) throws GeneralSecurityException {
+        var s = Signature.getInstance("Ed25519"); s.initSign(keys.getPrivate()); s.update(DOMAIN); s.update(payload);
+        return Base64.getEncoder().encodeToString(s.sign());
+    }
+    boolean verify(byte[] payload, String signature) throws GeneralSecurityException {
+        try { var s = Signature.getInstance("Ed25519"); s.initVerify(keys.getPublic()); s.update(DOMAIN); s.update(payload); return s.verify(Base64.getDecoder().decode(signature)); }
+        catch (IllegalArgumentException | SignatureException e) { return false; }
+    }
+}

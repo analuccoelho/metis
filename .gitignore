@@ -1,0 +1,8 @@
+/out/
+/target/
+/data/
+/.idea/
+*.iml
+.env
+*.log
+.DS_Store

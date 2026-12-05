@@ -1,0 +1,158 @@
+"""Integration tests against the real Java HTTP server and a disposable data directory."""
+import base64
+import concurrent.futures
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import ProxyHandler, build_opener
+from uuid import uuid4
+
+
+class DemoApiTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory(prefix="metis-test-")
+        self.addCleanup(self.directory.cleanup)
+        self.opener = build_opener(ProxyHandler({}))
+        self.start_server()
+
+    def start_server(self):
+        self.log = tempfile.TemporaryFile(mode="w+t")
+        self.addCleanup(self.log.close)
+        self.server = subprocess.Popen(
+            ["java", "-jar", sys.argv[1]], stdout=self.log, stderr=subprocess.STDOUT,
+            env={**os.environ, "METIS_PORT": "0", "METIS_DATA": self.directory.name},
+        )
+        self.addCleanup(self.stop_server, self.server)
+        for _ in range(100):
+            self.log.seek(0)
+            match = re.search(r"localhost:(\d+)", self.log.read())
+            if match:
+                self.url = f"http://127.0.0.1:{match[1]}"
+                return
+            if self.server.poll() is not None:
+                self.log.seek(0)
+                self.fail(self.log.read())
+            time.sleep(0.05)
+        self.fail("Servidor não iniciou.")
+
+    @staticmethod
+    def stop_server(server):
+        if server.poll() is None:
+            server.terminate()
+            server.wait(timeout=5)
+
+    def request(self, path, fields=None, status=200):
+        body = None if fields is None else fields.encode() if isinstance(fields, str) else urlencode(fields).encode()
+        try:
+            with self.opener.open(self.url + path, body, timeout=5) as response:
+                self.assertEqual(response.status, status)
+                return response.read().decode()
+        except HTTPError as error:
+            if error.code != status:
+                self.fail(f"{path}: esperado {status}, obtido {error.code}: {error.read().decode()}")
+            return error.read().decode()
+
+    def api(self, path, fields=None, status=200):
+        return json.loads(self.request("/api/" + path, fields, status))
+
+    def add_pix(self, cents, operation, operation_id=None, status=200):
+        return self.api("demo/pix", {"id": operation_id or str(uuid4()), "cents": cents, "operation": operation}, status)
+
+    def issue(self, start="2026-06", end="2026-12", status=200):
+        return self.api("passports/issue", {"from": start, "to": end}, status)
+
+    def verify(self, document):
+        compact = json.dumps(document["payload"], ensure_ascii=False, separators=(",", ":")).encode()
+        encoded = base64.b64encode(compact).decode()
+        return self.api("passports/verify", "\n".join([document["issuerId"], document["signature"], encoded]))
+
+    def test_seed_persistence_reset_and_static_files(self):
+        self.assertEqual(self.api("health")["mode"], "DEMO")
+        self.assertIn("<title>Métis", self.request("/"))
+        self.assertIn("estimateCredit", self.request("/credit.mjs"))
+        initial = self.api("demo/state")
+        self.assertEqual(initial["balanceCents"], 124000)
+        self.assertEqual(len(initial["entries"]), 30)
+        self.add_pix(10001, "receive")
+        document = self.issue()
+        self.stop_server(self.server)
+        self.start_server()
+        self.assertEqual(self.api("demo/state")["balanceCents"], 134001)
+        self.assertTrue(self.verify(document)["valid"])
+        self.assertEqual(self.api("demo/reset", ""), initial)
+        self.assertTrue(self.verify(document)["valid"], "Reset não revoga documentos emitidos")
+
+    def test_pix_centavos_saldo_e_idempotencia_concorrente(self):
+        operation = str(uuid4())
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            receipts = list(pool.map(lambda _: self.add_pix(10001, "receive", operation), range(8)))
+        self.assertTrue(all(receipt["balanceCents"] == 134001 for receipt in receipts))
+        self.add_pix(10002, "receive", operation, status=409)
+        self.add_pix(0, "receive", status=400)
+        self.add_pix(134002, "supplier", status=409)
+        state = self.add_pix(5533, "supplier")
+        self.assertEqual(state["balanceCents"], 128468)
+        self.assertEqual(len([row for row in state["entries"] if row["source"] == "BANK"]), 2)
+
+    def test_import_void_and_source_separation(self):
+        operation = str(uuid4())
+        data = {"id": operation, "date": "2026-12-05", "description": "Venda teste fictícia",
+                "cents": 3050, "kind": "sale"}
+        declared = self.api("demo/manual", data)
+        self.assertEqual(declared["balanceCents"], 124000)
+        self.add_pix(9999, "receive")
+        self.add_pix(400, "personal")
+        self.assertEqual(self.api("demo/import", "")["imported"], 0)
+        self.assertEqual(self.api("demo/import", "")["imported"], 0)
+        payload = self.issue("2026-12", "2026-12")["payload"]
+        month, = payload["monthly"]
+        self.assertEqual(payload["entryCount"], 3)
+        self.assertTrue(month["partial"])
+        self.assertEqual(month["declared"]["salesCents"], 3050)
+        self.assertEqual(month["bank"]["salesCents"], 9999)
+        self.assertEqual(month["bank"]["drawsCents"], 400)
+        self.assertEqual(month["bank"]["costsCents"], 0)
+        self.assertEqual(month["imported"]["count"], 0)
+        voided = self.api("demo/void", {"id": operation})
+        self.assertTrue(next(row for row in voided["entries"] if row["id"] == operation)["voided"])
+        self.assertEqual(self.issue("2026-12", "2026-12")["payload"]["entryCount"], 2)
+
+    def test_detects_duplicate_manual_sale_already_received_by_pix(self):
+        self.add_pix(7777, "receive")
+        data = {"id": str(uuid4()), "date": "2026-12-05", "description": "Outra venda fictícia",
+                "cents": 7777, "kind": "sale"}
+        self.api("demo/manual", data, status=409)
+        self.assertEqual(self.issue("2026-12", "2026-12")["payload"]["entryCount"], 1)
+        self.api("demo/manual", {**data, "distinctSale": "true"})
+        self.assertEqual(self.issue("2026-12", "2026-12")["payload"]["entryCount"], 2)
+        self.assertEqual(self.api("demo/state")["balanceCents"], 131777)
+
+    def test_document_verification_and_period(self):
+        self.issue("2026-12", "2026-12", status=400)
+        self.issue("2026-11", "2026-10", status=400)
+        self.api("passports/issue", '{"type":"LASTRO-DEMO","balance":999999}', status=400)
+        document = self.issue("2026-11", "2026-11")
+        snapshot = document["payload"]
+        self.assertEqual(snapshot["monthly"][0]["imported"]["salesCents"], 420000)
+        self.assertEqual(snapshot["entryCount"], 5)
+        self.assertEqual(snapshot["schemaVersion"], 1)
+        self.assertNotEqual(snapshot["id"], self.issue()["payload"]["id"])
+        self.assertTrue(self.verify(document)["valid"])
+        self.assertFalse(self.verify({**document, "issuerId": "0" * 64})["valid"])
+        self.assertFalse(self.verify({**document, "signature": "wrong"})["valid"])
+        self.assertFalse(self.verify({**document, "payload": {**snapshot, "person": "Documento adulterado"}})["valid"])
+        self.assertFalse(self.verify({**document, "payload": {**snapshot, "schemaVersion": 2}})["valid"])
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or not Path(sys.argv[1]).is_file():
+        raise SystemExit("Uso: python tests/api_test.py caminho/para/metis-demo.jar")
+    unittest.main(argv=[sys.argv[0]], verbosity=2)

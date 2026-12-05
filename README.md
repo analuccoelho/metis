@@ -1,115 +1,82 @@
-# LASTRO Bank
+# Métis
 
-> Seu trabalho. Seu crédito. Seu futuro.
+Protótipo funcional de fintech para o **Hackathon Conectadas 2026 — Crédito sem Barreiras**. Mariana, manicure fictícia, registra vendas, separa o caixa do negócio, reúne evidências em um passaporte verificável e compara o impacto de uma parcela em seu orçamento.
 
-Protótipo de fintech inclusiva para o Hackathon Conectadas 2026, desafio **Crédito sem barreiras**. A conta demonstrativa conecta movimentações, organização financeira, passaporte portátil, formalização assistida e simulação de crédito. O passaporte não é holerite, DECORE ou comprovação de renda oficial.
+## Executar
 
-## Começar pelo IntelliJ IDEA
+### Demonstração com o JAR
 
-1. Instale o JDK 21 e o Git. Confira `java -version`, `javac -version` e `git --version`.
-2. Extraia o ZIP em uma pasta de trabalho. No IntelliJ, use **File > Open** e selecione a pasta `lastro-bank` (contém `pom.xml`). Importe como projeto Maven e selecione JDK 21 em Project Structure. O Maven pode precisar de internet na primeira importação.
-3. Abra `src/main/java/br/com/lastro/LastroApplication.java` e execute o método `main` pelo botão verde.
-4. Abra http://localhost:8080 no navegador. Não abra diretamente o HTML pelo sistema de arquivos: a emissão depende da API.
-
-### Alternativa sem Maven (PowerShell)
-
-Na raiz do projeto:
+Com Java 21 instalado, abra o PowerShell na pasta do arquivo e execute:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1
+java -jar .\metis-demo.jar
 ```
 
-Linux/macOS: `./run.sh`. Para outra porta, defina `LASTRO_PORT` (por exemplo `$env:LASTRO_PORT = '8081'`). O servidor escuta apenas em loopback; não é um servidor de produção.
+Abra [localhost:8080](http://localhost:8080). Use somente dados fictícios. O servidor é local e atende uma única conta de teste. Para trocar a porta, defina `$env:METIS_PORT = '8081'` antes de iniciar. `METIS_DATA` define onde o livro de movimentações e as chaves são guardados. O padrão é `data/` na pasta em que o processo roda. As antigas variáveis `LASTRO_PORT` e `LASTRO_DATA` continuam aceitas.
 
-### Estrutura
+### Desenvolvimento no IntelliJ IDEA
 
-```text
-lastro-bank/
-  pom.xml
-  run.ps1 / run.sh
-  src/main/java/br/com/lastro/
-    LastroApplication.java       # HTTP e rotas
-    PassportService.java         # assinatura Ed25519
-  src/main/resources/web/
-    index.html                   # dez telas originais
-    styles.css                   # design, responsividade, acessibilidade
-    app.js                       # operações e navegação demonstrativas
-  src/test/java/br/com/lastro/
-    PassportSelfTest.java        # teste criptográfico independente
-```
+1. Abra a pasta `metis`, que contém o `pom.xml`, como projeto Maven. Selecione **JDK 21** no SDK do projeto e na configuração de execução.
+2. Execute o método `main` em `src/main/java/br/com/lastro/LastroApplication.java`, com a raiz do projeto como diretório de trabalho.
+3. Abra [localhost:8080](http://localhost:8080). A interface é servida pela mesma aplicação que oferece a API.
 
-### O que funciona no escopo da demo
+Alternativas com o **JDK 21 completo** incluem `powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1` no Windows e `sh run.sh` no Linux/macOS. Para empacotar com Maven use `mvn package` e execute `java -jar target/metis-0.4.0-SNAPSHOT.jar`. A primeira resolução dos plugins Maven pode exigir acesso à internet.
 
-- Saldo, extrato, Pix de envio/recebimento, cartão, gestão do negócio e MEI são simulações locais.
-- Dados fictícios e preferências de acessibilidade ficam no `localStorage`; o botão Reiniciar demonstração limpa esse estado. Não existe login ou banco de dados compartilhado.
-- A média financeira considera meses fechados anteriores a dezembro de 2026; recebimentos do mês em andamento ficam no histórico e no passaporte. Transferências próprias não entram nas vendas.
-- A emissão chama uma API Java que assina o JSON com Ed25519. A verificação usa a chave pública do emissor local, rejeitando adulterações. O arquivo JSON deve acompanhar a impressão/PDF; a impressão não é um PDF assinado.
-- O servidor cria o par de chaves localmente em `data/` (ignorado pelo Git). Preserve esse diretório para verificar documentos emitidos nesse ambiente. Não envie chaves privadas ao repositório. Não há certificado ICP-Brasil, fonte bancária autenticada ou reconhecimento de outros bancos. O emissor assina um snapshot vindo do navegador, não certifica sua veracidade.
-- O simulador de crédito é client-side, usa juros hipotéticos e teste de queda no faturamento. Não é análise real, não contém CET completo e não concede crédito.
-- O protótipo mantém contraste, fontes maiores, modo simplificado, leitura em voz alta dependente do navegador, navegação por teclado e controles rotulados. A conformidade WCAG 2.2 AA ainda não foi auditada.
+## Arquitetura e semântica da demo
 
-### Rotas HTTP
-
-| Método | Rota | Objetivo |
+| Fluxo | Implementação | Escopo |
 |---|---|---|
-| GET | `/api/health` | Verificar a API |
-| POST | `/api/passports/issue` | Assinar snapshot JSON de demonstração (corpo UTF-8) |
-| POST | `/api/passports/verify` | Verificar emissor, assinatura e payload (três linhas: ID, assinatura Base64, payload Base64) |
+| Conta, Pix, extrato e negócio | Livro único, centavos inteiros, estado gravado no servidor, confirmação de Pix e identificador idempotente | Saldo e operações fictícios. Extrato histórico importado e registros manuais não alteram o saldo bancário. |
+| Caixa | Vendas, custos, retiradas e transferências próprias. Importação do extrato incluído por identificadores estáveis. Anulação preserva registro e retira seu valor dos totais. | Uma venda manual que coincide em data e valor com um Pix já recebido exige confirmação de que é outra venda. Conciliação completa e importação de arquivos externos seguem pendentes. |
+| Passaporte | Período selecionável, ID único, versão de esquema, totais por mês e fonte, assinatura Ed25519, exportação JSON e impressão | Assinado a partir do livro no servidor. Só há confiança em documentos emitidos pela chave local. O PDF é uma impressão do conteúdo do JSON. |
+| Crédito | Parcela Price, custo estimado, taxa equivalente anual, cenários base e adverso, revisão antes de registrar interesse | Juros fictícios. IOF, tarifas e seguros estão fora do cálculo. O interesse fica na sessão. |
+| Formalização e cartões | Checklist MEI, link oficial e controle de cartão fictício. Estado e preferências gravados no navegador. | O checklist é autodeclarado e o cartão é simulado. |
+| Acessibilidade | Texto ampliado, alto contraste, modo essencial, leitura opcional, rótulos, avisos anunciáveis e foco em ações de revisão | Auditoria com leitor de tela e regressão visual ainda pendentes. |
 
-### Git e colaboração
+O livro utiliza gravação por substituição atômica e controla operações concorrentes dentro de um processo Java. Use um processo por diretório de dados. O backend deriva o snapshot a partir dos registros ativos e omite descrições individuais do JSON. Dezembro de 2026 é parcial. Os totais do período incluem o mês corrente, mas médias e simulação de crédito usam meses fechados com dados. A guarda de coincidência Pix/manual não resolve pagamentos distribuídos em datas ou valores diferentes.
 
-Crie um repositório vazio chamado `lastro-bank` no GitHub (privado até definirem a visibilidade, se o edital permitir). Não marque a opção de criar README se usar o README deste ZIP. Substitua `SEU-USUARIO` abaixo:
+O reset restaura os lançamentos fictícios do seed e as preferências deste navegador. A chave do emissor é preservada, então os passaportes já exportados continuam verificáveis. Preserve `data/` no computador emissor e mantenha a chave privada fora do Git. Uma nova instalação gera sua própria chave. Revogação, expiração, distribuição confiável da chave pública, verificação remota, autenticação, banco de dados e integrações financeiras ficam para etapas futuras.
+
+A v0.4 abre um livro de demonstração novo. Preferências, checklist e estado de cartão da v0.3 podem ser reaproveitados no mesmo navegador e origem. O histórico financeiro que a v0.3 guardava no navegador não migra para o novo livro. Arquivos antigos assinados continuam verificáveis com o mesmo par de chaves e ficam explicitamente identificados como legados, pois a v0.3 assinava dados fornecidos pelo navegador.
+
+### API local
+
+| Método e caminho | Entrada / resposta |
+|---|---|
+| `GET /api/health` | Estado e modo da aplicação |
+| `GET /api/demo/state` | Saldo, data de referência e livro |
+| `POST /api/demo/pix` | Formulário com `id` UUID, `cents` e `operation` igual a `receive`, `supplier` ou `personal` |
+| `POST /api/demo/manual` | Formulário com `id` UUID, `date`, `description`, `cents`, `kind` e, quando aplicável, `distinctSale=true` |
+| `POST /api/demo/void` | Formulário com `id` do lançamento autodeclarado |
+| `POST /api/demo/import` e `POST /api/demo/reset` | Corpo vazio |
+| `POST /api/passports/issue` | Formulário com `from` e `to` em formato AAAA-MM. Retorna envelope assinado. |
+| `POST /api/passports/verify` | Chave identificada por fingerprint, assinatura Base64 e JSON compacto em UTF-8 codificado em Base64, em três linhas |
+
+Os campos de formulário são codificados como URL. O envelope carrega o objeto `payload` com ordem de campos fixa. Para verificar a assinatura Ed25519 da Métis, a API usa os bytes de `METIS-PASSPORT-v1\n` seguidos pela versão compacta do JSON com a ordem original. No verificador da interface, a edição de uma cópia do arquivo permite demonstrar a detecção de adulteração.
+
+## Testes e evidências
+
+- `python tests/api_test.py <caminho-para-o-jar>` inicia e reinicia o servidor em portas efêmeras e cobre seed, saldo, centavos, insuficiência, idempotência concorrente, deduplicação, anulação, período, proveniência, reset, assinatura e adulteração.
+- `node --test tests/credit.test.mjs` cobre uma referência de parcelas Price, taxa zero e déficit no cenário adverso.
+- Execute `br.com.lastro.PassportSelfTest` pela classe de teste no IntelliJ para rodar o teste criptográfico herdado. É um programa independente e não é descoberto pelo Maven como caso JUnit.
+- Resultado desta versão: cinco testes de integração HTTP, dois testes de crédito, um teste criptográfico independente e uma verificação de compatibilidade com documento emitido pela v0.3 passaram. Sete pares de cores de texto foram conferidos por cálculo de contraste. A versão foi compilada e empacotada com os módulos do Java 21. A execução do Maven, PowerShell e IntelliJ e o teste interativo do navegador não foram verificados neste ambiente. A auditoria WCAG não foi realizada.
+
+## Roteiro de apresentação
+
+1. Comece com o saldo inicial de **R$ 1.240,00**. Na Área Pix, simule receber **R$ 100,00**. Mostre **R$ 1.340,00** no extrato e o mesmo lançamento em Meu negócio.
+2. Registre outra venda em dinheiro, de **R$ 60,00**, e um custo de material, de **R$ 25,00**. Abra o passaporte, selecione junho a dezembro e emita. Na tabela de dezembro, compare conta simulada e lançamentos autodeclarados.
+3. Exporte o JSON e verifique na área Verificar passaporte. Salve uma cópia, altere o nome fictício ou um total no objeto `payload` e mostre que a cópia é rejeitada. A banca vê a integridade do histórico e de onde vieram os dados.
+4. Mostre o checklist MEI e a opção de levar o passaporte em arquivo. Use o botão de impressão para salvar uma versão legível em PDF.
+5. Simule **R$ 2.000,00 em 12 meses**, com **2% ao mês** e queda de **15%** da receita. Aumente a queda para **55%** para mostrar o bloqueio do interesse simulado.
+
+Antes de apresentar, confira impressão, exportação e reimportação do JSON no navegador usado pela equipe. Teste navegação por teclado, foco de Pix, modo essencial, contraste, largura de 320 pixels, zoom de 200% e leitura com NVDA ou TalkBack. Confirme com a organização se o desafio foi registrado no painel da competição.
+
+## Git e colaboração
+
+O pacote inclui um arquivo `metis-historico.bundle` com a branch `feat/metis-demo` e as tags `v0.3-baseline` e `v0.4-demo-rc1`. Para abrir uma cópia versionada com o Git, execute no PowerShell:
 
 ```powershell
-git init -b main
-git add .
-git diff --cached --stat
-git commit -m "feat: initial Lastro Bank hackathon MVP"
-git remote add origin https://github.com/SEU-USUARIO/lastro-bank.git
-git push -u origin main
+git clone -b feat/metis-demo .\metis-historico.bundle metis-git
 ```
 
-Convide as colegas nas configurações do repositório. Cada uma trabalha em branch própria, abre pull request e revisa a integração:
-
-```powershell
-git switch main
-git pull --ff-only
-git switch -c feat/passaporte
-# editar arquivos
-git add .
-git commit -m "feat: improve financial passport"
-git push -u origin feat/passaporte
-```
-
-Não publique credenciais, dados pessoais, chaves privadas ou extratos reais. Use dados sintéticos, conforme o hackathon.
-
-### Testes
-
-No PowerShell:
-
-```powershell
-New-Item -ItemType Directory -Force out | Out-Null
-$files = @(Get-ChildItem src -Recurse -Filter '*.java' | ForEach-Object FullName)
-javac -encoding UTF-8 --release 21 -d out @files
-java -cp out br.com.lastro.PassportSelfTest
-```
-
-O teste é um programa Java independente, não um teste JUnit executado automaticamente pelo Maven. Na preparação do ZIP, a compilação Java, a sintaxe JS, os endpoints HTTP, a emissão/validação e a rejeição de adulteração passaram. O navegador automatizado bloqueou acesso ao servidor local no ambiente de preparação; os testes funcionais manuais abaixo ainda são necessários.
-
-## Roteiro da apresentação
-
-1. Abra o app e mostre a conta e o saldo da manicure fictícia Mariana.
-2. Área Pix: simule receber R$ 100; confirme no extrato e no histórico. Recarregue a tela e confirme a persistência.
-3. Emita o passaporte, exporte JSON e salve PDF. Em Verificar passaporte, importe o JSON e confira a assinatura; altere um valor em uma cópia e verifique que ela é rejeitada.
-4. Mostre a jornada MEI e explique que a formalização não é requisito para ter conta.
-5. Simule crédito de R$ 2.000 em 12 meses e depois force um cenário de déficit; verifique o bloqueio de interesse simulado.
-6. Mostre contraste, fonte maior, modo simplificado, navegação por teclado e mobile. Teste também com leitor de tela; não declare conformidade sem auditoria.
-
-## Próximas entregas
-
-- P0: validar jornada de ponta a ponta, melhorar navegação mobile e mensagens, testar teclado e leitor de tela.
-- P0: separar evidência autodeclarada de origem bancária, validar snapshot no backend e evoluir o passaporte com ID, metodologia e confirmação do destinatário.
-- P1: transformar a API em Spring Boot, introduzir testes JUnit, persistência, autenticação e autorização; usar uma única fonte de verdade para transações e cálculos monetários com BigDecimal.
-- P1: Open Finance e crédito via instituição parceira autorizada; validação jurídica, segurança, LGPD, reconhecimento institucional do passaporte e verificação pública controlada. Não são funcionalidades atuais.
-
-A escolha inicial de Java 21 sem dependências externas e frontend HTML/CSS/JS preserva o mockup e minimiza instalações no hackathon. A evolução para React/TypeScript e Spring Boot será incremental após a demonstração estável.
+Se o repositório da equipe já tiver histórico, preserve o histórico remoto e integre por branch e pull request. Confirme o repositório e as permissões da equipe antes do envio. Exclua dados de demonstração locais, arquivos de chave e credenciais ao preparar a publicação.

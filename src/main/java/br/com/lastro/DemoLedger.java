@@ -1,0 +1,192 @@
+package br.com.lastro;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/** Livro de demonstração de uma única conta. Histórico importado não altera saldo. */
+final class DemoLedger {
+    static final LocalDate REFERENCE_DATE = LocalDate.parse("2026-12-05");
+    static final YearMonth FIRST_MONTH = YearMonth.of(2026, 6);
+    static final long OPENING_BALANCE = 124_000;
+    private static final int MAX_ENTRIES = 2000;
+    private static final Set<String> KINDS = Set.of("sale", "cost", "draw", "transfer");
+
+    record Entry(String id, LocalDate date, String description, long cents,
+                 String kind, String source, long bankDelta, boolean voided) {
+        Entry voidEntry() {
+            return new Entry(id, date, description, cents, kind, source, bankDelta, true);
+        }
+
+        String json() {
+            return "{\"id\":" + Json.text(id) + ",\"date\":" + Json.text(date.toString())
+                    + ",\"desc\":" + Json.text(description) + ",\"cents\":" + cents
+                    + ",\"kind\":" + Json.text(kind) + ",\"source\":" + Json.text(source)
+                    + ",\"bankDelta\":" + bankDelta + ",\"voided\":" + voided + "}";
+        }
+
+        String line() {
+            return String.join("\t", id, date.toString(),
+                    java.util.Base64.getEncoder().encodeToString(description.getBytes(StandardCharsets.UTF_8)),
+                    Long.toString(cents), kind, source, Long.toString(bankDelta), Boolean.toString(voided));
+        }
+
+        static Entry parse(String line) {
+            String[] parts = line.split("\t", -1);
+            return new Entry(parts[0], LocalDate.parse(parts[1]),
+                    new String(java.util.Base64.getDecoder().decode(parts[2]), StandardCharsets.UTF_8),
+                    Long.parseLong(parts[3]), parts[4], parts[5], Long.parseLong(parts[6]),
+                    Boolean.parseBoolean(parts[7]));
+        }
+    }
+
+    private final Path file;
+    private List<Entry> entries;
+
+    DemoLedger(Path directory) throws IOException {
+        Files.createDirectories(directory);
+        file = directory.resolve("demo-ledger.tsv");
+        entries = Files.exists(file) ? Files.readAllLines(file).stream().map(Entry::parse).toList() : seed();
+    }
+
+    synchronized String state() {
+        return "{\"balanceCents\":" + balance() + ",\"openingBalanceCents\":" + OPENING_BALANCE
+                + ",\"referenceDate\":" + Json.text(REFERENCE_DATE.toString())
+                + ",\"entries\":" + Json.array(entries, Entry::json) + "}";
+    }
+
+    synchronized List<Entry> snapshot(YearMonth from, YearMonth to) {
+        return entries.stream().filter(entry -> !entry.voided())
+                .filter(entry -> !YearMonth.from(entry.date()).isBefore(from)
+                        && !YearMonth.from(entry.date()).isAfter(to))
+                .sorted(Comparator.comparing(Entry::date).thenComparing(Entry::id))
+                .toList();
+    }
+
+    synchronized void pix(String id, long cents, String operation) throws IOException {
+        requireOperationId(id);
+        if (cents < 1 || cents > 10_000_000) throw new IllegalArgumentException("Informe um Pix entre R$ 0,01 e R$ 100.000,00.");
+        Entry entry = switch (operation) {
+            case "receive" -> new Entry(id, REFERENCE_DATE, "Venda recebida · Pix simulado", cents, "sale", "BANK", cents, false);
+            case "supplier" -> new Entry(id, REFERENCE_DATE, "Pix enviado · Fornecedor de materiais", cents, "cost", "BANK", -cents, false);
+            case "personal" -> new Entry(id, REFERENCE_DATE, "Pix enviado · Conta pessoal", cents, "draw", "BANK", -cents, false);
+            default -> throw new IllegalArgumentException("Selecione uma operação Pix da demonstração.");
+        };
+        if (!isRetry(entry)) {
+            if (balance() + entry.bankDelta() < 0) throw new Conflict("Saldo insuficiente. Nenhum Pix foi efetuado.");
+            append(entry);
+        }
+    }
+
+    synchronized void manual(String id, LocalDate date, String description, long cents, String kind,
+                             boolean distinctSale) throws IOException {
+        requireOperationId(id);
+        String text = description.strip();
+        if (date.isAfter(REFERENCE_DATE) || YearMonth.from(date).isBefore(FIRST_MONTH)
+                || text.isEmpty() || text.length() > 80 || text.codePoints().anyMatch(Character::isISOControl)
+                || cents < 1 || cents > 100_000_000 || !KINDS.contains(kind)) {
+            throw new IllegalArgumentException("Confira data, descrição, categoria e valor.");
+        }
+        Entry entry = new Entry(id, date, text, cents, kind, "DECLARED", 0, false);
+        if (isRetry(entry)) return;
+        if (kind.equals("sale") && !distinctSale && entries.stream().anyMatch(existing ->
+                existing.source().equals("BANK") && existing.kind().equals("sale")
+                        && existing.date().equals(date) && existing.cents() == cents)) {
+            throw new Conflict("Já há um Pix recebido por esse valor nesta data. Se for outra venda, confirme no formulário.");
+        }
+        append(entry);
+    }
+
+    synchronized void voidManual(String id) throws IOException {
+        Entry entry = entries.stream().filter(item -> item.id().equals(id) && item.source().equals("DECLARED"))
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("Registro declarado não encontrado."));
+        if (entry.voided()) return;
+        save(entries.stream().map(item -> item.equals(entry) ? item.voidEntry() : item).toList());
+    }
+
+    synchronized int importSeed() throws IOException {
+        var ids = entries.stream().map(Entry::id).collect(java.util.stream.Collectors.toSet());
+        var additions = seed().stream().filter(entry -> !ids.contains(entry.id())).toList();
+        if (!additions.isEmpty()) {
+            var updated = new ArrayList<>(entries);
+            updated.addAll(additions);
+            save(updated);
+        }
+        return additions.size();
+    }
+
+    synchronized void reset() throws IOException {
+        save(seed());
+    }
+
+    private long balance() {
+        return OPENING_BALANCE + entries.stream().mapToLong(Entry::bankDelta).sum();
+    }
+
+    private boolean isRetry(Entry requested) {
+        for (Entry entry : entries) {
+            if (!entry.id().equals(requested.id())) continue;
+            if (entry.equals(requested) || entry.equals(requested.voidEntry())) return true;
+            throw new Conflict("Este identificador já pertence a outra movimentação.");
+        }
+        return false;
+    }
+
+    private void append(Entry entry) throws IOException {
+        var updated = new ArrayList<>(entries);
+        updated.add(entry);
+        save(updated);
+    }
+
+    private void save(List<Entry> updated) throws IOException {
+        if (updated.size() > MAX_ENTRIES) throw new Conflict("O limite de movimentações da demonstração foi atingido.");
+        Path temp = Files.createTempFile(file.getParent(), "ledger-", ".tmp");
+        try {
+            Files.write(temp, updated.stream().map(Entry::line).toList());
+            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            entries = List.copyOf(updated);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    private static void requireOperationId(String id) {
+        if (id.length() != 36 || !UUID.fromString(id).toString().equals(id)) {
+            throw new IllegalArgumentException("Identificador da operação inválido.");
+        }
+    }
+
+    private static List<Entry> seed() {
+        long[][] figures = {
+                {1650, 1550, 800, 1700, 350}, {1800, 1600, 850, 1700, 350},
+                {1750, 1850, 900, 1750, 350}, {1900, 1800, 950, 1750, 350},
+                {2050, 1950, 1000, 1800, 350}, {2100, 2100, 1050, 1800, 350}
+        };
+        String[] descriptions = {"Atendimentos Pix · lote A", "Atendimentos Pix · lote B",
+                "Materiais e transporte", "Retirada para casa", "Transferência entre contas"};
+        String[] kinds = {"sale", "sale", "cost", "draw", "transfer"};
+        int[] days = {5, 20, 22, 25, 27};
+        var result = new ArrayList<Entry>();
+        for (int month = 0; month < figures.length; month++) {
+            YearMonth period = FIRST_MONTH.plusMonths(month);
+            for (int row = 0; row < descriptions.length; row++) {
+                result.add(new Entry("seed-" + period + "-" + row, period.atDay(days[row]),
+                        descriptions[row], figures[month][row] * 100, kinds[row], "IMPORTED", 0, false));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    static final class Conflict extends IllegalArgumentException {
+        Conflict(String message) { super(message); }
+    }
+}

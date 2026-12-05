@@ -4,5 +4,5 @@ cd "$(dirname "$0")"
 mkdir -p out
 find src/main/java -name '*.java' > out/sources.txt
 javac -encoding UTF-8 --release 21 -d out @out/sources.txt
-cp -R src/main/resources/web out/
+cp -R src/main/resources/. out/
 exec java -cp out br.com.metis.MetisApplication

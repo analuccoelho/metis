@@ -4,6 +4,7 @@ import br.com.metis.ledger.DemoLedger;
 import br.com.metis.profile.DemoProfile;
 import br.com.metis.shared.Json;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -18,7 +19,7 @@ public record PassportDocument(String id, Instant issuedAt, YearMonth from, Year
     public static final String PREFIX = "{\"type\":\"METIS-DEMO\",\"schemaVersion\":1,";
 
     public static PassportDocument create(DemoLedger ledger, DemoProfile profile,
-                                          YearMonth from, YearMonth to, Clock clock) {
+                                          YearMonth from, YearMonth to, Clock clock) throws IOException {
         if (from.isBefore(DemoLedger.FIRST_MONTH) || to.isAfter(YearMonth.from(DemoLedger.REFERENCE_DATE))
                 || to.isBefore(from)) {
             throw new IllegalArgumentException("Selecione um período entre junho e dezembro de 2026.");

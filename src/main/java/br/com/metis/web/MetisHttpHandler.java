@@ -6,6 +6,7 @@ import br.com.metis.passport.PassportService;
 import br.com.metis.profile.DemoProfile;
 import br.com.metis.profile.DemoProfileStore;
 import br.com.metis.shared.Json;
+import br.com.metis.storage.SqliteDatabase;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
@@ -32,9 +33,10 @@ public final class MetisHttpHandler implements HttpHandler {
 
     public MetisHttpHandler(Path directory, Set<String> hosts) throws Exception {
         this.hosts = Set.copyOf(hosts);
-        ledger = new DemoLedger(directory);
+        var database = new SqliteDatabase(directory);
+        ledger = new DemoLedger(database);
         issuer = PassportService.open(directory);
-        profiles = new DemoProfileStore(directory);
+        profiles = new DemoProfileStore(database);
     }
 
     @Override
@@ -144,7 +146,7 @@ public final class MetisHttpHandler implements HttpHandler {
         }
     }
 
-    private String profileResponse() {
+    private String profileResponse() throws IOException {
         var profile = profiles.registered();
         return "{\"registered\":" + profile.isPresent()
                 + ",\"profile\":" + profile.orElse(DemoProfile.SAMPLE).json() + "}";

@@ -1,46 +1,29 @@
 package br.com.metis.profile;
 
+import br.com.metis.storage.SqliteDatabase;
+
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.util.List;
 import java.util.Optional;
 
 /** Guarda o cadastro da única conta demonstrativa desta instalação. */
 public final class DemoProfileStore {
-    private final Path file;
-    private DemoProfile registered;
+    private final SqliteDatabase database;
 
-    public DemoProfileStore(Path directory) throws IOException {
-        var root = Files.createDirectories(directory);
-        file = root.resolve("demo-profile.txt");
-        if (Files.exists(file)) {
-            var lines = Files.readAllLines(file);
-            if (lines.size() != 2) throw new IOException("Cadastro demonstrativo inválido.");
-            registered = new DemoProfile(lines.get(0), lines.get(1));
-        }
+    public DemoProfileStore(SqliteDatabase database) {
+        this.database = database;
     }
 
-    public synchronized Optional<DemoProfile> registered() {
-        return Optional.ofNullable(registered);
+    public Optional<DemoProfile> registered() throws IOException {
+        return database.profile();
     }
 
-    public synchronized boolean register(DemoProfile profile) throws IOException {
-        if (registered != null) {
-            if (registered.equals(profile)) return false;
-            throw new AlreadyRegistered();
-        }
-
-        Path temporary = Files.createTempFile(file.getParent(), "profile-", ".tmp");
-        try {
-            Files.write(temporary, List.of(profile.name(), profile.activity()));
-            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE);
-            registered = profile;
-            return true;
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+    public boolean register(DemoProfile profile) throws IOException {
+        return switch (database.register(profile)) {
+            case "created" -> true;
+            case "unchanged" -> false;
+            case "conflict" -> throw new AlreadyRegistered();
+            default -> throw new IOException("Resposta de cadastro desconhecida.");
+        };
     }
 
     public static final class AlreadyRegistered extends IllegalStateException {

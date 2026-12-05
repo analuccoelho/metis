@@ -54,7 +54,7 @@ export function setupProfile(api, go) {
       render(result);
       form.reset();
       retry.hidden = true;
-      status.textContent = 'Cadastro salvo.';
+      status.textContent = 'Cadastro salvo. Seu perfil estará disponível na próxima vez que abrir a conta.';
       focusAfterSave = document.getElementById('profile-continue');
     } catch (failure) {
       status.textContent = failure.message;

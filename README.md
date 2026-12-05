@@ -6,13 +6,15 @@ Protótipo funcional de fintech para o **Hackathon Conectadas 2026 — Crédito 
 
 ### Demonstração com o JAR
 
-Extraia o ZIP. No Windows, abra `Iniciar-Metis.cmd` na pasta extraída com Java 21 instalado. O iniciador escolhe uma porta livre e imprime o endereço. Em qualquer sistema, também é possível abrir o terminal nessa pasta e executar:
+Extraia o ZIP. No Windows, abra `Iniciar-Metis.cmd` na pasta extraída com Java 21 e Python 3.10 ou superior instalados. O iniciador escolhe uma porta livre e imprime o endereço. Em qualquer sistema, também é possível abrir o terminal nessa pasta e executar:
 
 ```powershell
 java -jar .\metis-demo.jar
 ```
 
-Abra o endereço impresso no terminal. O comando direto tenta [localhost:8080](http://localhost:8080) por padrão e escolhe uma porta livre se a 8080 estiver ocupada. Uma porta explícita definida por `METIS_PORT` continua sendo respeitada. A página pública fica em `/`, a conta em `/conta` e o cadastro em `/conta#cadastro`. Use somente dados fictícios. O servidor é local e atende uma única conta de teste. Para trocar a porta, defina `$env:METIS_PORT = '8081'` antes de iniciar. `METIS_DATA` define onde o livro de movimentações e as chaves são guardados. O padrão é `data/` na pasta em que o processo roda. As antigas variáveis `LASTRO_PORT` e `LASTRO_DATA` continuam aceitas.
+O Java usa `py -3` no Windows e `python3` no Linux/macOS para abrir o SQLite. Se o executável estiver em outro local, defina `METIS_PYTHON` com o caminho de `python.exe` na configuração de execução ou no terminal.
+
+Abra o endereço impresso no terminal. O comando direto tenta [localhost:8080](http://localhost:8080) por padrão e escolhe uma porta livre se a 8080 estiver ocupada. Uma porta explícita definida por `METIS_PORT` continua sendo respeitada. A página pública fica em `/`, a conta em `/conta` e o cadastro em `/conta#cadastro`. Use somente dados fictícios. O servidor é local e atende uma única conta de teste. Para trocar a porta, defina `$env:METIS_PORT = '8081'` antes de iniciar. `METIS_DATA` define onde o banco SQLite e as chaves são guardados. O padrão é `data/` na pasta em que o processo roda. As antigas variáveis `LASTRO_PORT` e `LASTRO_DATA` continuam aceitas.
 
 ### Desenvolvimento no IntelliJ IDEA
 
@@ -20,7 +22,7 @@ Abra o endereço impresso no terminal. O comando direto tenta [localhost:8080](h
 2. Execute o método `main` em `src/main/java/br/com/metis/MetisApplication.java`, com a raiz do projeto como diretório de trabalho.
 3. Abra [localhost:8080](http://localhost:8080). A interface é servida pela mesma aplicação que oferece a API.
 
-Alternativas com o **JDK 21 completo** incluem `powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1` no Windows e `sh run.sh` no Linux/macOS. Para empacotar com Maven use `mvn package` e execute `java -jar target/metis-0.6.0-SNAPSHOT.jar`. A primeira resolução dos plugins Maven pode exigir acesso à internet.
+Alternativas com o **JDK 21 completo** incluem `powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1` no Windows e `sh run.sh` no Linux/macOS. Para empacotar com Maven use `mvn package` e execute `java -jar target/metis-0.7.0-SNAPSHOT.jar`. A primeira resolução dos plugins Maven pode exigir acesso à internet.
 
 ## Estrutura do projeto
 
@@ -30,6 +32,7 @@ Alternativas com o **JDK 21 completo** incluem `powershell -NoProfile -Execution
 - `br.com.metis.ledger` registra as movimentações, calcula o saldo e fornece o retrato financeiro.
 - `br.com.metis.passport` monta, assina e verifica o passaporte.
 - `br.com.metis.shared` contém a serialização JSON comum.
+- `br.com.metis.storage` liga o Java ao banco SQLite por meio do adaptador local em `src/main/resources/storage`. O adaptador usa o módulo `sqlite3` do Python e consultas parametrizadas.
 - `src/main/resources/web/site` contém a porta de entrada pública e o menu responsivo.
 - `src/main/resources/web/conta` contém a área demonstrativa, seus módulos e as rotas de tela. Os links usam fragmentos para suportar atualização, cópia da URL e navegação Voltar/Avançar dentro da conta.
 
@@ -37,19 +40,25 @@ Alternativas com o **JDK 21 completo** incluem `powershell -NoProfile -Execution
 
 | Fluxo | Implementação | Escopo |
 |---|---|---|
-| Cadastro | Formulário do navegador, validação na API Java e gravação em `data/demo-profile.txt` | Um perfil fictício por instalação. O nome e a atividade aparecem na conta e nas próximas emissões do passaporte. |
-| Conta, Pix, extrato e negócio | Livro único, centavos inteiros, estado gravado no servidor, confirmação de Pix e identificador idempotente | Saldo e operações fictícios. Extrato histórico importado e registros manuais não alteram o saldo bancário. |
+| Cadastro | Formulário do navegador, validação na API Java e gravação na tabela `demo_profile` de `data/metis.sqlite3` | Um perfil fictício por instalação. O nome e a atividade aparecem na conta e nas próximas emissões do passaporte. |
+| Conta, Pix, extrato e negócio | Livro único, centavos inteiros, tabela `ledger_entries` no SQLite, confirmação de Pix e identificador idempotente | Saldo e operações fictícios. Extrato histórico importado e registros manuais não alteram o saldo bancário. |
 | Caixa | Vendas, custos, retiradas e transferências próprias. Importação do extrato incluído por identificadores estáveis. Anulação preserva registro e retira seu valor dos totais. | Uma venda manual que coincide em data e valor com um Pix já recebido exige confirmação de que é outra venda. Conciliação completa e importação de arquivos externos seguem pendentes. |
 | Passaporte | Período selecionável, ID único, versão de esquema, totais por mês e fonte, assinatura Ed25519, exportação JSON e impressão | Assinado a partir do livro no servidor. Só há confiança em documentos emitidos pela chave local. O PDF é uma impressão do conteúdo do JSON. |
 | Crédito | Parcela Price, custo estimado, taxa equivalente anual, cenários base e adverso, revisão antes de registrar interesse | Juros fictícios. IOF, tarifas e seguros estão fora do cálculo. O interesse fica na sessão. |
 | Formalização e cartões | Checklist MEI, link oficial e controle de cartão fictício. Estado e preferências gravados no navegador. | O checklist é autodeclarado e o cartão é simulado. |
 | Acessibilidade | Texto ampliado, alto contraste, modo essencial, leitura opcional, rótulos, avisos anunciáveis e foco em ações de revisão | Auditoria com leitor de tela e regressão visual ainda pendentes. |
 
-O livro utiliza gravação por substituição atômica e controla operações concorrentes dentro de um processo Java. Use um processo por diretório de dados. O backend deriva o snapshot a partir dos registros ativos e omite descrições individuais do JSON. Dezembro de 2026 é parcial. Os totais do período incluem o mês corrente, mas médias e simulação de crédito usam meses fechados com dados. A guarda de coincidência Pix/manual não resolve pagamentos distribuídos em datas ou valores diferentes.
+O navegador chama a API Java. A API valida as regras e usa o SQLite para consultar e gravar o cadastro e as movimentações. Cada alteração do livro é transacional, e uma revisão impede que duas gravações sobrescrevam o mesmo histórico. Use uma instância da aplicação por diretório de dados. O backend deriva o snapshot a partir dos registros ativos e omite descrições individuais do JSON. Dezembro de 2026 é parcial. Os totais do período incluem o mês corrente, mas médias e simulação de crédito usam meses fechados com dados. A guarda de coincidência Pix/manual não resolve pagamentos distribuídos em datas ou valores diferentes.
 
-O reset restaura os lançamentos fictícios do seed e as preferências deste navegador. O cadastro é preservado. Para testar outro cadastro, inicie a demonstração com `METIS_DATA` apontando para uma pasta nova. Sem cadastro, a API mantém Mariana Alves como perfil de exemplo. A chave do emissor é preservada, então os passaportes já exportados continuam verificáveis. Preserve `data/` no computador emissor e mantenha a chave privada fora do Git. Uma nova instalação gera sua própria chave. Revogação, expiração, distribuição confiável da chave pública, verificação remota, autenticação, banco de dados e integrações financeiras ficam para etapas futuras.
+O reset restaura os lançamentos fictícios do seed e as preferências deste navegador. O cadastro é preservado. Para testar outro cadastro, inicie a demonstração com `METIS_DATA` apontando para uma pasta nova. Sem cadastro, a API mantém Mariana Alves como perfil de exemplo. A chave do emissor é preservada, então os passaportes já exportados continuam verificáveis. Preserve `data/` no computador emissor e mantenha a chave privada fora do Git. Uma nova instalação gera sua própria chave. Revogação, expiração, distribuição confiável da chave pública, verificação remota, autenticação, múltiplas contas e integrações financeiras ficam para etapas futuras.
 
 A v0.4 abre um livro de demonstração novo. Preferências, checklist e estado de cartão da v0.3 podem ser reaproveitados no mesmo navegador e origem. O histórico financeiro que a v0.3 guardava no navegador não migra para o novo livro. Arquivos antigos assinados continuam verificáveis com o mesmo par de chaves e ficam explicitamente identificados como legados, pois a v0.3 assinava dados fornecidos pelo navegador.
+
+### Atualizar a versão 0.6 com dados existentes
+
+Pare a aplicação anterior. Na configuração do IntelliJ, aponte `METIS_DATA` para a pasta `data` anterior ou copie a pasta inteira para a raiz extraída da versão 0.7 antes da primeira execução. Se houver `demo-profile.txt` ou `demo-ledger.tsv`, o servidor importa os registros em uma transação inicial, preserva os arquivos antigos e reutiliza as chaves do passaporte. Se `metis.sqlite3` já estiver inicializado, ele é a fonte dos dados e a importação não se repete. Novas movimentações feitas no SQLite não são copiadas para os arquivos antigos.
+
+O SQLite é um banco local para a demonstração. O Java continua responsável pelas regras, e o pequeno adaptador Python executa as operações SQL. Uma implantação com múltiplas usuárias exigirá autenticação, isolamento de contas e uma estratégia de persistência adequada a essa carga.
 
 ### API local
 
@@ -88,7 +97,7 @@ Antes de apresentar, confira impressão, exportação e reimportação do JSON n
 
 ## Git e colaboração
 
-O pacote inclui um arquivo `metis-historico.bundle` com a branch `feat/metis-demo` e as tags `v0.3-baseline`, `v0.4-demo-rc1`, `v0.5-demo-rc1` e `v0.6-web-rc1`. Para abrir uma cópia versionada com o Git, execute no PowerShell:
+O pacote inclui um arquivo `metis-historico.bundle` com a branch `feat/metis-demo` e as tags `v0.3-baseline`, `v0.4-demo-rc1`, `v0.5-demo-rc1` `v0.6-web-rc1` e `v0.7-db-rc1`. Para abrir uma cópia versionada com o Git, execute no PowerShell:
 
 ```powershell
 git clone -b feat/metis-demo .\metis-historico.bundle metis-git

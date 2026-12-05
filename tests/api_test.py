@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import re
 import socket
+import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -24,8 +26,8 @@ class DemoApiTest(unittest.TestCase):
         self.opener = build_opener(ProxyHandler({}))
         self.start_server()
 
-    def start_server(self, port="0"):
-        environment = {**os.environ, "METIS_DATA": self.directory.name}
+    def start_server(self, port="0", data=None):
+        environment = {**os.environ, "METIS_DATA": str(data or self.directory.name)}
         environment.pop("LASTRO_PORT", None)
         if port is None:
             environment.pop("METIS_PORT", None)
@@ -152,6 +154,52 @@ class DemoApiTest(unittest.TestCase):
             self.assertEqual(self.api("health")["status"], "UP")
             self.log.seek(0)
             self.assertIn("Porta padrão 8080 indisponível", self.log.read())
+
+    def test_database_contains_the_rows_used_by_extrato_and_passaporte(self):
+        self.api("demo/profile", {"name": "Lia Costa", "activity": "Pães artesanais"}, status=201)
+        movement = str(uuid4())
+        self.add_pix(8450, "receive", movement)
+        database = Path(self.directory.name) / "metis.sqlite3"
+        with sqlite3.connect(database) as sql:
+            self.assertEqual(sql.execute("SELECT name, activity FROM demo_profile").fetchone(),
+                             ("Lia Costa", "Pães artesanais"))
+            self.assertEqual(sql.execute(
+                "SELECT cents, bank_delta, source FROM ledger_entries WHERE entry_id = ?", (movement,)
+            ).fetchone(), (8450, 8450, "BANK"))
+            self.assertEqual(sql.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+        self.assertEqual(self.api("demo/state")["balanceCents"], 132450)
+        issued = self.issue("2026-12", "2026-12")
+        self.assertEqual(issued["payload"]["monthly"][0]["bank"]["salesCents"], 8450)
+        self.assertEqual(issued["payload"]["person"], "Lia Costa (fictícia)")
+        self.assertTrue(self.verify(issued)["valid"])
+
+    def test_imports_legacy_files_once_and_preserves_issuer(self):
+        existing_passport = self.issue()
+        self.stop_server(self.server)
+        legacy = Path(self.directory.name) / "legacy"
+        legacy.mkdir()
+        for name in ("issuer-private.pk8", "issuer-public.der"):
+            shutil.copyfile(Path(self.directory.name) / name, legacy / name)
+        profile_file = legacy / "demo-profile.txt"
+        ledger_file = legacy / "demo-ledger.tsv"
+        profile_text = "Joana Faísca\nCostura criativa\n"
+        profile_file.write_text(profile_text, encoding="utf-8")
+        entry_id = str(uuid4())
+        description = base64.b64encode("Venda por Pix · amostra".encode()).decode()
+        ledger_text = f"{entry_id}\t2026-12-05\t{description}\t10001\tsale\tBANK\t10001\tfalse\n"
+        ledger_file.write_text(ledger_text, encoding="utf-8")
+        self.start_server(data=legacy)
+        self.assertEqual(self.api("demo/profile")["profile"]["name"], "Joana Faísca")
+        self.assertTrue(self.verify(existing_passport)["valid"])
+        self.assertEqual(self.api("demo/state")["balanceCents"], 134001)
+        self.assertEqual(ledger_file.read_text(encoding="utf-8"), ledger_text)
+        self.assertEqual(profile_file.read_text(encoding="utf-8"), profile_text)
+        signed = self.issue("2026-12", "2026-12")
+        self.add_pix(10002, "receive")
+        self.stop_server(self.server)
+        self.start_server(data=legacy)
+        self.assertEqual(self.api("demo/state")["balanceCents"], 144003)
+        self.assertTrue(self.verify(signed)["valid"])
 
     def test_public_site_links_to_account_screens(self):
         landing = self.request("/")

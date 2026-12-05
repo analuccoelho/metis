@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Abra sua conta | Métis</title>
+  <link rel="stylesheet" href="/site/site.css">
+  <script type="module" src="/site/abrir-conta.mjs"></script>
+</head>
+<body>
+  <header class="site-header"><div class="container header-inner"><a class="wordmark" href="/" aria-label="Métis, página inicial"><span class="brand-mark" aria-hidden="true">M</span>métis<span>.</span></a><a class="text-action" href="/">Voltar ao início</a></div></header>
+  <main class="container guidance">
+    <h1>Abra sua conta</h1>
+    <p>Preencha com dados fictícios para experimentar a Métis.</p>
+    <form id="opening-form" class="opening-form" hidden>
+      <label for="opening-name">Nome fictício</label>
+      <input id="opening-name" name="name" required maxlength="80" autocomplete="off" placeholder="Ex.: Joana Lima">
+      <label for="opening-activity">Atividade do negócio</label>
+      <input id="opening-activity" name="activity" required maxlength="80" autocomplete="off" placeholder="Ex.: Confeitaria artesanal">
+      <button class="button button-primary" type="submit">Criar conta</button>
+    </form>
+    <section id="opening-summary" aria-labelledby="opening-summary-title" hidden>
+      <h2 id="opening-summary-title" tabindex="-1">Sua conta está pronta</h2>
+      <p><strong id="opening-profile"></strong></p>
+      <p>Para acessar pelo cabeçalho, use a agência <strong>0001</strong> e a conta <strong>000001-9</strong>.</p>
+      <a class="button button-primary" href="/conta">Ir para minha conta</a>
+    </section>
+    <p id="opening-status" role="status"></p>
+    <button id="opening-retry" class="close-search" type="button" hidden>Consultar novamente</button>
+  </main>
+</body>
+</html>

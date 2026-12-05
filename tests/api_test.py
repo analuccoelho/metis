@@ -204,11 +204,11 @@ class DemoApiTest(unittest.TestCase):
     def test_public_site_links_to_account_screens(self):
         landing = self.request("/")
         self.assertIn("Seu trabalho tem história.", landing)
-        self.assertIn('href="/conta#cadastro"', landing)
+        self.assertIn('href="/abrir-conta"', landing)
         self.assertIn('href="/conta#passaporte"', landing)
         self.assertIn('href="/conta#pix"', landing)
         self.assertIn('name="viewport"', landing)
-        self.assertIn("mobile-menu", self.request("/site/site.css"))
+        self.assertIn("dropdown-panel", self.request("/site/site.css"))
         self.assertIn("Escape", self.request("/site/site.mjs"))
         account = self.request("/conta/")
         self.assertIn('id="profile-form"', account)
@@ -216,6 +216,18 @@ class DemoApiTest(unittest.TestCase):
         self.assertIn("accountScreen", self.request("/conta/routes.mjs"))
         self.assertIn("/api/demo/state", self.request("/conta/app.js"))
         self.request("/site/missing.css", status=404)
+
+    def test_public_opening_and_demo_account_access(self):
+        self.assertIn('id="opening-form"', self.request("/abrir-conta"))
+        self.assertIn("/api/demo/profile", self.request("/site/abrir-conta.mjs"))
+        self.assertIn('id="guidance-title"', self.request("/orientacoes?tema=telefones"))
+        valid = {"agency": "0001", "account": "000001-9"}
+        self.api("demo/access", valid, status=409)
+        self.api("demo/access", {"agency": "xyz", "account": "000001-9"}, status=400)
+        self.api("demo/access", {"agency": "0002", "account": "000001-9"}, status=404)
+        self.api("demo/profile", {"name": "Lia Costa", "activity": "Costura"}, status=201)
+        self.assertEqual(self.api("demo/access", valid), {"available": True})
+        self.assertEqual(self.api("demo/access", {**valid, "account": "0000019"}), {"available": True})
 
     def test_registration_persists_and_feeds_signed_passport(self):
         self.assertIn("Cadastro demonstrativo", self.request("/conta"))

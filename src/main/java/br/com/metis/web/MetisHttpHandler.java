@@ -95,6 +95,7 @@ public final class MetisHttpHandler implements HttpHandler {
 
         String input = readBody(exchange);
         switch (path) {
+            case "/api/demo/access" -> access(exchange, input);
             case "/api/passports/verify" -> verify(exchange, input);
             case "/api/passports/issue" -> {
                 var fields = form(input);
@@ -125,6 +126,25 @@ public final class MetisHttpHandler implements HttpHandler {
             }
             default -> error(exchange, 404, "Rota não encontrada.");
         }
+    }
+
+    private void access(HttpExchange exchange, String input) throws IOException {
+        var fields = form(input);
+        String agency = field(fields, "agency").strip();
+        String account = field(fields, "account").strip();
+        if (!agency.matches("[0-9]{4}") || !account.matches("[0-9]{6}-?[0-9]")) {
+            error(exchange, 400, "Informe 4 dígitos na agência e 7 na conta.");
+            return;
+        }
+        if (!agency.equals("0001") || !account.replace("-", "").equals("0000019")) {
+            error(exchange, 404, "Conta não encontrada. Use a agência 0001 e a conta 000001-9 neste ambiente.");
+            return;
+        }
+        if (profiles.registered().isEmpty()) {
+            error(exchange, 409, "Faça o cadastro em Abra sua conta para usar este acesso.");
+            return;
+        }
+        json(exchange, "{\"available\":true}");
     }
 
     private void profile(HttpExchange exchange, String method) throws IOException {
@@ -202,6 +222,11 @@ public final class MetisHttpHandler implements HttpHandler {
             case "/", "/index.html" -> "site/index.html";
             case "/site/site.css" -> "site/site.css";
             case "/site/site.mjs" -> "site/site.mjs";
+            case "/site/catalog.mjs" -> "site/catalog.mjs";
+            case "/orientacoes" -> "site/orientacoes.html";
+            case "/site/orientacoes.mjs" -> "site/orientacoes.mjs";
+            case "/abrir-conta", "/abrir-conta/" -> "site/abrir-conta.html";
+            case "/site/abrir-conta.mjs" -> "site/abrir-conta.mjs";
             case "/conta", "/conta/" -> "conta/index.html";
             case "/conta/app.js", "/app.js" -> "conta/app.js";
             case "/conta/credit.mjs", "/credit.mjs" -> "conta/credit.mjs";

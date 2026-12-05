@@ -14,7 +14,7 @@ java -jar .\metis-demo.jar
 
 O Java usa `py -3` no Windows e `python3` no Linux/macOS para abrir o SQLite. Se o executável estiver em outro local, defina `METIS_PYTHON` com o caminho de `python.exe` na configuração de execução ou no terminal.
 
-Abra o endereço impresso no terminal. O comando direto tenta [localhost:8080](http://localhost:8080) por padrão e escolhe uma porta livre se a 8080 estiver ocupada. Uma porta explícita definida por `METIS_PORT` continua sendo respeitada. A página pública fica em `/`, a conta em `/conta` e o cadastro em `/conta#cadastro`. Use somente dados fictícios. O servidor é local e atende uma única conta de teste. Para trocar a porta, defina `$env:METIS_PORT = '8081'` antes de iniciar. `METIS_DATA` define onde o banco SQLite e as chaves são guardados. O padrão é `data/` na pasta em que o processo roda. As antigas variáveis `LASTRO_PORT` e `LASTRO_DATA` continuam aceitas.
+Abra o endereço impresso no terminal. O comando direto tenta [localhost:8080](http://localhost:8080) por padrão e escolhe uma porta livre se a 8080 estiver ocupada. Uma porta explícita definida por `METIS_PORT` continua sendo respeitada. A página pública fica em `/`, a conta em `/conta` e a abertura em `/abrir-conta`. Use somente dados fictícios. O servidor é local e atende uma única conta de teste. Para trocar a porta, defina `$env:METIS_PORT = '8081'` antes de iniciar. `METIS_DATA` define onde o banco SQLite e as chaves são guardados. O padrão é `data/` na pasta em que o processo roda. As antigas variáveis `LASTRO_PORT` e `LASTRO_DATA` continuam aceitas.
 
 ### Desenvolvimento no IntelliJ IDEA
 
@@ -60,6 +60,12 @@ Pare a aplicação anterior. Na configuração do IntelliJ, aponte `METIS_DATA` 
 
 O SQLite é um banco local para a demonstração. O Java continua responsável pelas regras, e o pequeno adaptador Python executa as operações SQL. Uma implantação com múltiplas usuárias exigirá autenticação, isolamento de contas e uma estratégia de persistência adequada a essa carga.
 
+### Site público
+
+O cabeçalho reúne Para você, Passaporte financeiro, Ajuda, busca, acesso por agência e conta e o formulário Abra sua conta. A busca usa o mesmo catálogo de orientações que alimenta os menus. Produtos futuros e canais sem endereço oficial têm páginas informativas.
+
+O acesso exige um cadastro demonstrativo existente na instalação. Use a agência `0001` e a conta `000001-9`. Esses números identificam a conta de teste e não são credenciais de autenticação. A área de demonstração continua disponível nos atalhos de navegação.
+
 ### API local
 
 | Método e caminho | Entrada / resposta |
@@ -67,6 +73,7 @@ O SQLite é um banco local para a demonstração. O Java continua responsável p
 | `GET /api/health` | Estado e modo da aplicação |
 | `GET /api/demo/profile` | Informa se há cadastro e retorna o perfil ativo, de exemplo ou cadastrado |
 | `POST /api/demo/profile` | Formulário com `name` e `activity`. Retorna 201 na primeira gravação, 200 ao repetir os mesmos dados e 409 se já houver outro perfil. |
+| `POST /api/demo/access` | Valida agência e conta da demonstração e a existência do cadastro |
 | `GET /api/demo/state` | Saldo, data de referência e livro |
 | `POST /api/demo/pix` | Formulário com `id` UUID, `cents` e `operation` igual a `receive`, `supplier` ou `personal` |
 | `POST /api/demo/manual` | Formulário com `id` UUID, `date`, `description`, `cents`, `kind` e, quando aplicável, `distinctSale=true` |
@@ -86,7 +93,7 @@ Os campos de formulário são codificados como URL. O envelope carrega o objeto 
 
 ## Roteiro de apresentação
 
-0. Comece no site público. Clique em **Abrir conta demo**, informe um nome e uma atividade fictícios e clique em **Cadastrar perfil**. Use **Ir para minha conta** para conferir a saudação. Recarregue a página para confirmar a persistência.
+0. Comece no site público. Clique em **Abra sua conta**, informe um nome e uma atividade fictícios e clique em **Cadastrar perfil**. Use **Ir para minha conta** para conferir a saudação. Recarregue a página para confirmar a persistência.
 1. Comece com o saldo inicial de **R$ 1.240,00**. Na Área Pix, simule receber **R$ 100,00**. Mostre **R$ 1.340,00** no extrato e o mesmo lançamento em Meu negócio.
 2. Registre outra venda em dinheiro, de **R$ 60,00**, e um custo de material, de **R$ 25,00**. Abra o passaporte, selecione junho a dezembro e emita. Na tabela de dezembro, compare conta simulada e lançamentos autodeclarados.
 3. Exporte o JSON e verifique na área Verificar passaporte. Salve uma cópia, altere o nome fictício ou um total no objeto `payload` e mostre que a cópia é rejeitada. A banca vê a integridade do histórico e de onde vieram os dados.

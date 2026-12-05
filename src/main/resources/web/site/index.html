@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Conheça a Métis, uma conta demonstrativa para empreendedoras organizarem o caixa e criarem um passaporte financeiro.">
+  <meta name="description" content="Métis, banco digital para mulheres empreendedoras. Conheça a conta, simule crédito para o seu negócio e explore o passaporte financeiro.">
   <title>Métis | Seu trabalho tem história</title>
   <link rel="stylesheet" href="/site/site.css">
   <script type="module" src="/site/site.mjs"></script>
@@ -12,49 +12,53 @@
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
   <header class="site-header">
     <div class="container header-inner">
-      <a class="wordmark" href="/" aria-label="Métis, página inicial">métis<span>.</span></a>
-      <nav class="desktop-nav" aria-label="Navegação principal">
-        <a href="#solucoes">Soluções</a>
-        <a href="#passaporte">Passaporte financeiro</a>
-        <a href="/conta#ajuda">Ajuda</a>
-      </nav>
-      <div class="header-actions">
-        <a class="text-action" href="/conta">Acessar conta demo</a>
-        <a class="button button-primary" href="/conta#cadastro">Abrir conta demo</a>
-      </div>
-      <details class="mobile-menu">
-        <summary>Menu</summary>
-        <nav aria-label="Navegação móvel">
-          <a href="#solucoes">Soluções</a>
-          <a href="#passaporte">Passaporte financeiro</a>
-          <a href="/conta#ajuda">Ajuda</a>
-          <a href="/conta">Acessar conta demo</a>
-          <a href="/conta#cadastro">Abrir conta demo</a>
-        </nav>
-      </details>
+      <a class="wordmark" href="/" aria-label="Métis, página inicial"><span class="brand-mark" aria-hidden="true">M</span>métis<span>.</span></a>
+      <nav id="site-nav" aria-label="Navegação principal"></nav>
+      <button class="search-toggle" id="open-search" type="button" aria-label="Buscar na Métis"><span aria-hidden="true"></span></button>
+      <form id="account-access" class="account-access" aria-label="Acessar conta">
+        <div class="account-fields" aria-describedby="account-hint">
+          <label>Agência<input id="agency" name="agency" inputmode="numeric" autocomplete="off" placeholder="0001" pattern="[0-9]{4}" maxlength="4" required></label>
+          <label>Conta<input id="account-number" name="account" inputmode="numeric" autocomplete="off" placeholder="000001-9" pattern="[0-9]{6}(-?[0-9])" maxlength="8" required></label>
+        </div>
+        <button type="submit" class="access-submit" aria-label="Acessar conta"><span aria-hidden="true">→</span></button>
+      </form>
+      <a class="button button-primary header-cta" href="/abrir-conta">Abra sua conta</a>
+      <p id="account-hint" class="sr-only">Preencha agência e conta fictícias. Exemplo: agência 0001, conta 000001-9.</p>
+      <p id="access-status" class="access-status" role="status"></p>
     </div>
   </header>
+
+  <dialog id="site-search" aria-labelledby="search-title">
+    <div class="search-top"><h2 id="search-title">Busca na Métis</h2><form method="dialog"><button class="close-search">Fechar</button></form></div>
+    <form id="search-form" role="search">
+      <label for="search-query">O que você está buscando?</label>
+      <div class="search-fields"><input id="search-query" type="search" placeholder="Ex.: crédito ou passaporte" maxlength="120" required autofocus><button class="button button-primary">Buscar</button></div>
+    </form>
+    <p id="search-status" role="status"></p>
+    <ul id="search-results"></ul>
+  </dialog>
 
   <main id="conteudo" tabindex="-1">
     <section class="hero" aria-labelledby="hero-title">
       <div class="container hero-layout">
         <div class="hero-copy">
+          <span class="hero-kicker">Banco digital para mulheres empreendedoras</span>
           <h1 id="hero-title">Seu trabalho tem história.</h1>
-          <p>Organize as vendas do seu negócio e transforme seu histórico em um passaporte financeiro que você pode levar com você.</p>
+          <p>Da primeira venda à expansão do seu negócio. Tenha uma conta para organizar o caixa e simule crédito com parcelas que façam sentido para a sua realidade.</p>
           <div class="hero-actions">
-            <a class="button button-light" href="/conta#cadastro">Abrir conta demo</a>
-            <a class="hero-link" href="#passaporte">Conhecer o passaporte <span aria-hidden="true">↓</span></a>
+            <a class="button button-light" href="/conta#credito">Simular crédito</a>
+            <a class="hero-link" href="/abrir-conta">Abra sua conta <span aria-hidden="true">↗</span></a>
           </div>
         </div>
         <div class="hero-art" aria-hidden="true">
           <div class="art-orbit"></div>
           <div class="document-preview">
             <span class="preview-brand">métis<span>.</span></span>
-            <span class="preview-title">Passaporte<br>financeiro</span>
+            <span class="preview-title">Crédito para<br>o seu negócio.</span>
             <span class="preview-rule"></span>
-            <span class="preview-caption">Histórico do seu negócio</span>
+            <span class="preview-caption">Calcule a parcela e veja o impacto no caixa.</span>
             <div class="preview-chart"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-            <span class="preview-seal">✓</span>
+            <span class="preview-seal">↗</span>
           </div>
         </div>
       </div>
@@ -65,18 +69,18 @@
       <div class="solution-grid">
         <article class="solution">
           <span class="solution-icon" aria-hidden="true">↔</span>
-          <h3><a href="/conta#pix">Experimentar o Pix <span aria-hidden="true">↗</span></a></h3>
-          <p>Simule um recebimento e confira a movimentação no extrato.</p>
+          <h3><a href="/conta#pix">Movimentar sua conta <span aria-hidden="true">↗</span></a></h3>
+          <p>Experimente receber um Pix e acompanhe a movimentação no extrato.</p>
         </article>
         <article class="solution">
           <span class="solution-icon" aria-hidden="true">≡</span>
           <h3><a href="/conta#negocio">Organizar seu negócio <span aria-hidden="true">↗</span></a></h3>
-          <p>Registre vendas e separe custos, retiradas e despesas pessoais.</p>
+          <p>Registre vendas e separe os gastos da casa dos custos do negócio.</p>
         </article>
         <article class="solution">
           <span class="solution-icon" aria-hidden="true">↗</span>
           <h3><a href="/conta#credito">Simular crédito <span aria-hidden="true">↗</span></a></h3>
-          <p>Veja quanto a parcela pesaria no caixa se as vendas caíssem.</p>
+          <p>Compare o custo da parcela e veja quanto sobra se as vendas caírem.</p>
         </article>
       </div>
     </section>
@@ -85,8 +89,8 @@
       <div class="container passport-layout">
         <h2 id="passport-title">Seu histórico vai com você.</h2>
         <div>
-          <p>O passaporte reúne o histórico do negócio por período e informa a origem de cada tipo de dado. Na demonstração, você pode emitir, exportar e verificar a assinatura do documento.</p>
-          <a class="button button-primary" href="/conta#passaporte">Experimentar o passaporte</a>
+          <p>Com o passaporte financeiro, você organiza as evidências do seu trabalho e escolhe com quem compartilhar. A Métis separa as fontes e permite verificar a assinatura do documento.</p>
+          <a class="button button-primary" href="/conta#passaporte">Conhecer o passaporte financeiro</a>
         </div>
       </div>
     </section>
@@ -95,7 +99,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <a class="wordmark" href="/" aria-label="Métis, página inicial">métis<span>.</span></a>
-      <p>Hackathon Conectadas · Demonstração com dados fictícios</p>
+      <p>Hackathon Conectadas · Ambiente de demonstração com dados fictícios</p>
       <a href="/conta#ajuda">Ajuda e acessibilidade</a>
     </div>
   </footer>

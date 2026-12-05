@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const money = cents => brl.format(cents / 100);
 const categories = { sale: 'Venda', cost: 'Custo do negócio', draw: 'Retirada pessoal', transfer: 'Transferência própria' };
-const sources = { BANK: 'Conta Métis simulada', IMPORTED: 'Extrato fictício importado', DECLARED: 'Autodeclarado' };
+const sources = { BANK: 'Conta Métis simulada', IMPORTED: 'Histórico externo', DECLARED: 'Autodeclarado' };
 const preferences = ['large-type', 'high-contrast', 'simple-mode'];
 const storageKey = 'metis.demo.preferences.v1';
 const meiSteps = [
@@ -151,6 +151,13 @@ function drawTransactions() {
   const table = $('transactions');
   table.replaceChildren();
   const rows = [...state.entries].reverse().sort((first, second) => second.date.localeCompare(first.date));
+  if (!rows.length) {
+    const row = node('tr');
+    const cell = node('td', 'Nenhuma movimentação registrada no negócio.');
+    cell.colSpan = 6;
+    row.append(cell);
+    table.append(row);
+  }
   for (const entry of rows) {
     const row = node('tr');
     for (const value of [entry.date.split('-').reverse().join('/'), entry.desc, categories[entry.kind], sources[entry.source], money(entry.cents)]) {
@@ -180,7 +187,10 @@ function drawBank() {
   const ledger = $('bank-ledger');
   ledger.replaceChildren();
   const accountEntries = state.entries.filter(entry => entry.bankDelta).reverse();
-  accountEntries.push({ date: state.referenceDate, desc: 'Saldo inicial fictício', bankDelta: state.openingBalanceCents });
+  if (state.openingBalanceCents) {
+    accountEntries.push({ date: state.referenceDate, desc: 'Saldo de abertura da versão anterior', bankDelta: state.openingBalanceCents });
+  }
+  if (!accountEntries.length) ledger.append(node('p', 'Você ainda não tem movimentações na conta Métis.'));
   for (const entry of accountEntries) {
     const row = node('div');
     row.className = 'ledger-row';
@@ -272,11 +282,7 @@ $('txform').onsubmit = event => {
 };
 
 $('import').onclick = () => runAction('cash-status', async () => {
-  const result = await api('/api/demo/import', '');
-  updateState(result.state);
-  $('cash-status').textContent = result.imported
-    ? `${result.imported} movimentações fictícias importadas.`
-    : 'O extrato fictício já foi importado. Nenhuma movimentação foi duplicada.';
+  await api('/api/open-finance/connect', '');
 });
 
 function closePixReview() {
@@ -366,12 +372,12 @@ function showPassport(document) {
   $('p-income').textContent = average ? money(average.sale) : 'Sem mês fechado';
   $('p-cost').textContent = average ? money(average.cost + average.draw) : 'Sem mês fechado';
   $('p-net').textContent = average ? money(average.sale - average.cost - average.draw) : 'Sem mês fechado';
-  $('p-source').textContent = `${seen('bank')} da conta simulada · ${seen('imported')} do extrato fictício · ${seen('declared')} autodeclarados.`;
+  $('p-source').textContent = `${seen('bank')} da conta simulada · ${seen('imported')} do histórico externo · ${seen('declared')} autodeclarados.`;
   $('p-count').textContent = `${closed.length} meses fechados com dados · ${payload.entryCount} lançamentos.`;
   const body = $('p-monthly');
   body.replaceChildren();
   for (const month of payload.monthly) {
-    for (const [key, label] of [['bank', 'Conta simulada'], ['imported', 'Extrato fictício'], ['declared', 'Autodeclarado']]) {
+    for (const [key, label] of [['bank', 'Conta simulada'], ['imported', 'Histórico externo'], ['declared', 'Autodeclarado']]) {
       const totals = month[key];
       if (!totals.count) continue;
       const row = node('tr');
@@ -558,7 +564,7 @@ $('read-current').onclick = speak;
 $('stop-read').onclick = () => window.speechSynthesis?.cancel();
 
 $('reset-demo').onclick = () => {
-  if (operationInProgress || !window.confirm('Restaurar movimentações e preferências iniciais? O cadastro será preservado.')) return;
+  if (operationInProgress || !window.confirm('Zerar as movimentações e redefinir as preferências? O cadastro será preservado.')) return;
   runAction('global-status', async () => {
     await api('/api/demo/reset', '');
     localStorage.setItem(storageKey, JSON.stringify({ checks: meiSteps.map(() => false), cardBlocked: false, preferences: {} }));

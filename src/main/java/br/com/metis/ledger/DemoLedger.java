@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -20,7 +19,6 @@ import java.util.concurrent.locks.ReentrantLock;
 public final class DemoLedger {
     public static final LocalDate REFERENCE_DATE = LocalDate.parse("2026-12-05");
     public static final YearMonth FIRST_MONTH = YearMonth.of(2026, 6);
-    static final long OPENING_BALANCE = 124_000;
     private static final int MAX_ENTRIES = 2000;
     private static final Set<String> KINDS = Set.of("sale", "cost", "draw", "transfer");
 
@@ -60,10 +58,10 @@ public final class DemoLedger {
     }
 
     public String state() throws IOException {
-        var entries = database.ledger().entries();
-        return "{\"balanceCents\":" + balance(entries) + ",\"openingBalanceCents\":" + OPENING_BALANCE
+        var snapshot = database.ledger();
+        return "{\"balanceCents\":" + balance(snapshot) + ",\"openingBalanceCents\":" + snapshot.openingBalance()
                 + ",\"referenceDate\":" + Json.text(REFERENCE_DATE.toString())
-                + ",\"entries\":" + Json.array(entries, Entry::json) + "}";
+                + ",\"entries\":" + Json.array(snapshot.entries(), Entry::json) + "}";
     }
 
     public List<Entry> snapshot(YearMonth from, YearMonth to) throws IOException {
@@ -87,7 +85,7 @@ public final class DemoLedger {
             };
             var snapshot = database.ledger();
             if (!isRetry(snapshot.entries(), entry)) {
-                if (balance(snapshot.entries()) + entry.bankDelta() < 0) throw new Conflict("Saldo insuficiente. Nenhum Pix foi efetuado.");
+                if (balance(snapshot) + entry.bankDelta() < 0) throw new Conflict("Saldo insuficiente. Nenhum Pix foi efetuado.");
                 change(snapshot, List.of(entry), Optional.empty());
             }
         } finally {
@@ -132,30 +130,17 @@ public final class DemoLedger {
         }
     }
 
-    public int importSeed() throws IOException {
-        operations.lock();
-        try {
-            var snapshot = database.ledger();
-            var ids = snapshot.entries().stream().map(Entry::id).collect(java.util.stream.Collectors.toSet());
-            var additions = seed().stream().filter(entry -> !ids.contains(entry.id())).toList();
-            if (!additions.isEmpty()) change(snapshot, additions, Optional.empty());
-            return additions.size();
-        } finally {
-            operations.unlock();
-        }
-    }
-
     public void reset() throws IOException {
         operations.lock();
         try {
-            if (!database.resetLedger(database.ledger().revision(), seed())) throw concurrentChange();
+            if (!database.resetLedger(database.ledger().revision())) throw concurrentChange();
         } finally {
             operations.unlock();
         }
     }
 
-    private static long balance(List<Entry> entries) {
-        return OPENING_BALANCE + entries.stream().mapToLong(Entry::bankDelta).sum();
+    private static long balance(LedgerSnapshot snapshot) {
+        return snapshot.openingBalance() + snapshot.entries().stream().mapToLong(Entry::bankDelta).sum();
     }
 
     private static boolean isRetry(List<Entry> entries, Entry requested) {
@@ -182,27 +167,6 @@ public final class DemoLedger {
         if (id.length() != 36 || !UUID.fromString(id).toString().equals(id)) {
             throw new IllegalArgumentException("Identificador da operação inválido.");
         }
-    }
-
-    public static List<Entry> seed() {
-        long[][] figures = {
-                {1650, 1550, 800, 1700, 350}, {1800, 1600, 850, 1700, 350},
-                {1750, 1850, 900, 1750, 350}, {1900, 1800, 950, 1750, 350},
-                {2050, 1950, 1000, 1800, 350}, {2100, 2100, 1050, 1800, 350}
-        };
-        String[] descriptions = {"Atendimentos Pix · lote A", "Atendimentos Pix · lote B",
-                "Materiais e transporte", "Retirada para casa", "Transferência entre contas"};
-        String[] kinds = {"sale", "sale", "cost", "draw", "transfer"};
-        int[] days = {5, 20, 22, 25, 27};
-        var result = new ArrayList<Entry>();
-        for (int month = 0; month < figures.length; month++) {
-            YearMonth period = FIRST_MONTH.plusMonths(month);
-            for (int row = 0; row < descriptions.length; row++) {
-                result.add(new Entry("seed-" + period + "-" + row, period.atDay(days[row]),
-                        descriptions[row], figures[month][row] * 100, kinds[row], "IMPORTED", 0, false));
-            }
-        }
-        return List.copyOf(result);
     }
 
     public static final class Conflict extends IllegalArgumentException {

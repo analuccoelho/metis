@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 
 /** Boundary between the Java application and the local SQLite adapter. */
 public final class SqliteDatabase {
-    public record LedgerSnapshot(long revision, List<DemoLedger.Entry> entries) {}
+    public record LedgerSnapshot(long revision, long openingBalance, List<DemoLedger.Entry> entries) {}
 
     private final Path path;
     private final List<String> pythonCommand;
@@ -40,9 +40,12 @@ public final class SqliteDatabase {
         initialize(root);
     }
 
-    public Optional<DemoProfile> profile() throws IOException {
+    public record ProfileRecord(DemoProfile profile, boolean cpfChecked) {}
+
+    public Optional<ProfileRecord> profile() throws IOException {
         var result = invoke("profile", List.of());
-        return result.isEmpty() ? Optional.empty() : Optional.of(new DemoProfile(result.get(0), result.get(1)));
+        return result.isEmpty() ? Optional.empty() : Optional.of(
+                new ProfileRecord(new DemoProfile(result.get(0), result.get(1)), result.get(2).equals("1")));
     }
 
     public String register(DemoProfile profile) throws IOException {
@@ -51,8 +54,8 @@ public final class SqliteDatabase {
 
     public LedgerSnapshot ledger() throws IOException {
         var result = invoke("read_ledger", List.of());
-        return new LedgerSnapshot(Long.parseLong(result.getFirst()),
-                result.subList(1, result.size()).stream().map(DemoLedger.Entry::parse).toList());
+        return new LedgerSnapshot(Long.parseLong(result.getFirst()), Long.parseLong(result.get(1)),
+                result.subList(2, result.size()).stream().map(DemoLedger.Entry::parse).toList());
     }
 
     public boolean changeLedger(long revision, List<DemoLedger.Entry> added, Optional<String> voided) throws IOException {
@@ -63,16 +66,17 @@ public final class SqliteDatabase {
         return invoke("change_ledger", arguments).getFirst().equals("saved");
     }
 
-    public boolean resetLedger(long revision, List<DemoLedger.Entry> seed) throws IOException {
-        var arguments = new ArrayList<String>();
-        arguments.add(Long.toString(revision));
-        seed.forEach(entry -> arguments.add(entry.line()));
-        return invoke("reset_ledger", arguments).getFirst().equals("saved");
+    public boolean resetLedger(long revision) throws IOException {
+        return invoke("reset_ledger", List.of(Long.toString(revision))).getFirst().equals("saved");
     }
 
     private void initialize(Path directory) throws IOException {
         String version = invoke("version", List.of()).getFirst();
-        if (version.equals("1")) return;
+        if (version.equals("2")) return;
+        if (version.equals("1")) {
+            invoke("initialize", List.of());
+            return;
+        }
         if (!version.equals("0")) throw new IOException("Versão do banco Métis incompatível.");
 
         var input = new ArrayList<String>();
@@ -91,7 +95,7 @@ public final class SqliteDatabase {
         Path oldLedger = directory.resolve("demo-ledger.tsv");
         var entries = Files.exists(oldLedger)
                 ? Files.readAllLines(oldLedger).stream().map(DemoLedger.Entry::parse).toList()
-                : DemoLedger.seed();
+                : List.<DemoLedger.Entry>of();
         entries.forEach(entry -> input.add(entry.line()));
         invoke("initialize", input);
     }

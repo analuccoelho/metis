@@ -14,10 +14,17 @@ public final class DemoProfileStore {
     }
 
     public Optional<DemoProfile> registered() throws IOException {
+        return record().filter(SqliteDatabase.ProfileRecord::cpfChecked).map(SqliteDatabase.ProfileRecord::profile);
+    }
+
+    public Optional<SqliteDatabase.ProfileRecord> record() throws IOException {
         return database.profile();
     }
 
-    public boolean register(DemoProfile profile) throws IOException {
+    public boolean register(DemoProfile profile, String cpf) throws IOException {
+        if (cpf == null || !(cpf.strip().equals("000.000.001-91") || cpf.strip().equals("00000000191"))) {
+            throw new DemoProfile.Invalid("Informe o CPF de teste 000.000.001-91. Use apenas dados fictícios.");
+        }
         return switch (database.register(profile)) {
             case "created" -> true;
             case "unchanged" -> false;

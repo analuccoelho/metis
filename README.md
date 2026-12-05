@@ -42,7 +42,7 @@ Alternativas com o **JDK 21 completo** incluem `powershell -NoProfile -Execution
 |---|---|---|
 | Cadastro | Formulário do navegador, validação na API Java e gravação na tabela `demo_profile` de `data/metis.sqlite3` | Um perfil fictício por instalação. O nome e a atividade aparecem na conta e nas próximas emissões do passaporte. |
 | Conta, Pix, extrato e negócio | Livro único, centavos inteiros, tabela `ledger_entries` no SQLite, confirmação de Pix e identificador idempotente | Saldo e operações fictícios. Extrato histórico importado e registros manuais não alteram o saldo bancário. |
-| Caixa | Vendas, custos, retiradas e transferências próprias. Importação do extrato incluído por identificadores estáveis. Anulação preserva registro e retira seu valor dos totais. | Uma venda manual que coincide em data e valor com um Pix já recebido exige confirmação de que é outra venda. Conciliação completa e importação de arquivos externos seguem pendentes. |
+| Caixa | Vendas, custos, retiradas e transferências próprias. Conexão externa prevista via Open Finance. Anulação preserva registro e retira seu valor dos totais. | Uma venda manual que coincide em data e valor com um Pix já recebido exige confirmação de que é outra venda. Conciliação completa e importação de arquivos externos seguem pendentes. |
 | Passaporte | Período selecionável, ID único, versão de esquema, totais por mês e fonte, assinatura Ed25519, exportação JSON e impressão | Assinado a partir do livro no servidor. Só há confiança em documentos emitidos pela chave local. O PDF é uma impressão do conteúdo do JSON. |
 | Crédito | Parcela Price, custo estimado, taxa equivalente anual, cenários base e adverso, revisão antes de registrar interesse | Juros fictícios. IOF, tarifas e seguros estão fora do cálculo. O interesse fica na sessão. |
 | Formalização e cartões | Checklist MEI, link oficial e controle de cartão fictício. Estado e preferências gravados no navegador. | O checklist é autodeclarado e o cartão é simulado. |
@@ -50,7 +50,7 @@ Alternativas com o **JDK 21 completo** incluem `powershell -NoProfile -Execution
 
 O navegador chama a API Java. A API valida as regras e usa o SQLite para consultar e gravar o cadastro e as movimentações. Cada alteração do livro é transacional, e uma revisão impede que duas gravações sobrescrevam o mesmo histórico. Use uma instância da aplicação por diretório de dados. O backend deriva o snapshot a partir dos registros ativos e omite descrições individuais do JSON. Dezembro de 2026 é parcial. Os totais do período incluem o mês corrente, mas médias e simulação de crédito usam meses fechados com dados. A guarda de coincidência Pix/manual não resolve pagamentos distribuídos em datas ou valores diferentes.
 
-O reset restaura os lançamentos fictícios do seed e as preferências deste navegador. O cadastro é preservado. Para testar outro cadastro, inicie a demonstração com `METIS_DATA` apontando para uma pasta nova. Sem cadastro, a API mantém Mariana Alves como perfil de exemplo. A chave do emissor é preservada, então os passaportes já exportados continuam verificáveis. Preserve `data/` no computador emissor e mantenha a chave privada fora do Git. Uma nova instalação gera sua própria chave. Revogação, expiração, distribuição confiável da chave pública, verificação remota, autenticação, múltiplas contas e integrações financeiras ficam para etapas futuras.
+O reset limpa o histórico demonstrativo e redefine as preferências deste navegador. O cadastro é preservado. Para testar outro cadastro, inicie a demonstração com `METIS_DATA` apontando para uma pasta nova. Sem cadastro, a API mantém Mariana Alves como perfil de exemplo. A chave do emissor é preservada, então os passaportes já exportados continuam verificáveis. Preserve `data/` no computador emissor e mantenha a chave privada fora do Git. Uma nova instalação gera sua própria chave. Revogação, expiração, distribuição confiável da chave pública, verificação remota, autenticação, múltiplas contas e integrações financeiras ficam para etapas futuras.
 
 A v0.4 abre um livro de demonstração novo. Preferências, checklist e estado de cartão da v0.3 podem ser reaproveitados no mesmo navegador e origem. O histórico financeiro que a v0.3 guardava no navegador não migra para o novo livro. Arquivos antigos assinados continuam verificáveis com o mesmo par de chaves e ficam explicitamente identificados como legados, pois a v0.3 assinava dados fornecidos pelo navegador.
 
@@ -60,11 +60,17 @@ Pare a aplicação anterior. Na configuração do IntelliJ, aponte `METIS_DATA` 
 
 O SQLite é um banco local para a demonstração. O Java continua responsável pelas regras, e o pequeno adaptador Python executa as operações SQL. Uma implantação com múltiplas usuárias exigirá autenticação, isolamento de contas e uma estratégia de persistência adequada a essa carga.
 
+### Conta zerada e histórico externo
+
+Contas novas começam com saldo zero e extrato vazio. A atualização remove os lançamentos automáticos identificados como amostra. Se a conta anterior já tinha Pix registrado, preserva seu saldo de abertura anterior para manter a conciliação. Cadastros anteriores completam o CPF de teste sem perder o perfil. Para manter uma cópia reversível, pare a instância e copie a pasta `data` antes de iniciar a nova versão.
+
+Conectar outro banco exige consentimento por instituição e um conector autorizado pelo ecossistema Open Finance. Até habilitá-lo, o botão informa a indisponibilidade. Um futuro extrato externo compõe evidências do negócio e não movimenta o saldo da conta Métis.
+
 ### Site público
 
 O cabeçalho reúne Para você, Passaporte financeiro, Ajuda, busca, acesso por agência e conta e o formulário Abra sua conta. A busca usa o mesmo catálogo de orientações que alimenta os menus. Produtos futuros e canais sem endereço oficial têm páginas informativas.
 
-O acesso exige um cadastro demonstrativo existente na instalação. Use a agência `0001` e a conta `000001-9`. Esses números identificam a conta de teste e não são credenciais de autenticação. A área de demonstração continua disponível nos atalhos de navegação.
+O acesso exige um cadastro demonstrativo com CPF de teste concluído. Use `000.000.001-91` no formulário. O número é descartado após a validação e somente o estado de conclusão é gravado. Use a agência `0001` e a conta `000001-9`. Esses números identificam a conta de teste e não são credenciais de autenticação. A área de demonstração continua disponível nos atalhos de navegação.
 
 ### API local
 
@@ -72,13 +78,14 @@ O acesso exige um cadastro demonstrativo existente na instalação. Use a agênc
 |---|---|
 | `GET /api/health` | Estado e modo da aplicação |
 | `GET /api/demo/profile` | Informa se há cadastro e retorna o perfil ativo, de exemplo ou cadastrado |
-| `POST /api/demo/profile` | Formulário com `name` e `activity`. Retorna 201 na primeira gravação, 200 ao repetir os mesmos dados e 409 se já houver outro perfil. |
+| `POST /api/demo/profile` | Formulário com `name`, `activity` e `cpf`. Retorna 201 na primeira gravação, 200 ao repetir os mesmos dados e 409 se já houver outro perfil. |
 | `POST /api/demo/access` | Valida agência e conta da demonstração e a existência do cadastro |
 | `GET /api/demo/state` | Saldo, data de referência e livro |
 | `POST /api/demo/pix` | Formulário com `id` UUID, `cents` e `operation` igual a `receive`, `supplier` ou `personal` |
 | `POST /api/demo/manual` | Formulário com `id` UUID, `date`, `description`, `cents`, `kind` e, quando aplicável, `distinctSale=true` |
 | `POST /api/demo/void` | Formulário com `id` do lançamento autodeclarado |
-| `POST /api/demo/import` e `POST /api/demo/reset` | Corpo vazio |
+| `POST /api/open-finance/connect` | Indisponível até habilitar um conector autorizado. Retorna 503 e não carrega dados de exemplo. |
+| `POST /api/demo/reset` | Limpa os lançamentos e zera o saldo de abertura. |
 | `POST /api/passports/issue` | Formulário com `from` e `to` em formato AAAA-MM. Retorna envelope assinado. |
 | `POST /api/passports/verify` | Chave identificada por fingerprint, assinatura Base64 e JSON compacto em UTF-8 codificado em Base64, em três linhas |
 
@@ -86,15 +93,15 @@ Os campos de formulário são codificados como URL. O envelope carrega o objeto 
 
 ## Testes e evidências
 
-- `python tests/api_test.py <caminho-para-o-jar>` inicia e reinicia o servidor em portas efêmeras e cobre seed, saldo, centavos, insuficiência, idempotência concorrente, deduplicação, anulação, período, proveniência, reset, assinatura e adulteração.
+- `python tests/api_test.py <caminho-para-o-jar>` inicia e reinicia o servidor em portas efêmeras e cobre saldo inicial zero, centavos, insuficiência, idempotência concorrente, deduplicação, anulação, período, proveniência, reset, assinatura e adulteração.
 - `node --test tests/credit.test.mjs` cobre uma referência de parcelas Price, taxa zero e déficit no cenário adverso.
 - Execute `br.com.metis.passport.PassportSelfTest` pela classe de teste no IntelliJ para rodar o teste criptográfico herdado. É um programa independente e não é descoberto pelo Maven como caso JUnit.
 - O cadastro é exercitado nos testes HTTP, incluindo persistência após reinício, conflito concorrente, rejeição de entrada inválida e uso do perfil no JSON assinado. A execução interativa no navegador, o Maven, o PowerShell e o IntelliJ não foram verificados neste ambiente. A auditoria WCAG permanece pendente.
 
 ## Roteiro de apresentação
 
-0. Comece no site público. Clique em **Abra sua conta**, informe um nome e uma atividade fictícios e clique em **Cadastrar perfil**. Use **Ir para minha conta** para conferir a saudação. Recarregue a página para confirmar a persistência.
-1. Comece com o saldo inicial de **R$ 1.240,00**. Na Área Pix, simule receber **R$ 100,00**. Mostre **R$ 1.340,00** no extrato e o mesmo lançamento em Meu negócio.
+0. Comece no site público. Clique em **Abra sua conta**, informe nome, atividade e CPF de teste e clique em **Cadastrar perfil**. Use **Ir para minha conta** para conferir a saudação. Recarregue a página para confirmar a persistência.
+1. Comece com o saldo inicial de **R$ 0,00**. Na Área Pix, simule receber **R$ 100,00**. Mostre **R$ 100,00** no extrato e o mesmo lançamento em Meu negócio.
 2. Registre outra venda em dinheiro, de **R$ 60,00**, e um custo de material, de **R$ 25,00**. Abra o passaporte, selecione junho a dezembro e emita. Na tabela de dezembro, compare conta simulada e lançamentos autodeclarados.
 3. Exporte o JSON e verifique na área Verificar passaporte. Salve uma cópia, altere o nome fictício ou um total no objeto `payload` e mostre que a cópia é rejeitada. A banca vê a integridade do histórico e de onde vieram os dados.
 4. Mostre o checklist MEI e a opção de levar o passaporte em arquivo. Use o botão de impressão para salvar uma versão legível em PDF.

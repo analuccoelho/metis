@@ -12,12 +12,14 @@ INSERT_ENTRY = f"INSERT INTO ledger_entries ({ENTRY_COLUMNS}) VALUES (?, ?, ?, ?
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS ledger_metadata (
         id INTEGER PRIMARY KEY CHECK (id = 1),
-        revision INTEGER NOT NULL CHECK (revision >= 0)
+        revision INTEGER NOT NULL CHECK (revision >= 0),
+        opening_balance INTEGER NOT NULL DEFAULT 0 CHECK (opening_balance >= 0)
     )""",
     """CREATE TABLE IF NOT EXISTS demo_profile (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         name TEXT NOT NULL CHECK (length(name) BETWEEN 2 AND 80),
-        activity TEXT NOT NULL CHECK (length(activity) BETWEEN 2 AND 80)
+        activity TEXT NOT NULL CHECK (length(activity) BETWEEN 2 AND 80),
+        cpf_checked INTEGER NOT NULL DEFAULT 0 CHECK (cpf_checked IN (0, 1))
     )""",
     """CREATE TABLE IF NOT EXISTS ledger_entries (
         sequence INTEGER PRIMARY KEY,
@@ -47,22 +49,31 @@ def initialize(db, lines):
     with db:
         db.execute("BEGIN IMMEDIATE")
         version, = db.execute("PRAGMA user_version").fetchone()
-        if version == 1:
+        if version == 2:
             return
-        if version != 0:
+        if version == 1:
+            db.execute("ALTER TABLE ledger_metadata ADD COLUMN opening_balance INTEGER NOT NULL DEFAULT 0")
+            db.execute("ALTER TABLE demo_profile ADD COLUMN cpf_checked INTEGER NOT NULL DEFAULT 0")
+        elif version == 0:
+            for statement in SCHEMA:
+                db.execute(statement)
+            db.execute("INSERT INTO ledger_metadata (id, revision) VALUES (1, 0)")
+            if lines[0] == "registered":
+                db.execute("INSERT INTO demo_profile (id, name, activity) VALUES (1, ?, ?)", lines[1:3])
+                lines = lines[2:]
+            db.executemany(INSERT_ENTRY, map(entry_values, lines[1:]))
+        else:
             raise ValueError("Schema version is not supported")
-        for statement in SCHEMA:
-            db.execute(statement)
-        db.execute("INSERT INTO ledger_metadata (id, revision) VALUES (1, 0)")
-        if lines[0] == "registered":
-            db.execute("INSERT INTO demo_profile (id, name, activity) VALUES (1, ?, ?)", lines[1:3])
-            lines = lines[2:]
-        db.executemany(INSERT_ENTRY, map(entry_values, lines[1:]))
-        db.execute("PRAGMA user_version = 1")
+        # Prior versions populated all accounts with sample rows and a starting balance.
+        # Keep the original bookkeeping for accounts that already made Pix movements.
+        db.execute("DELETE FROM ledger_entries WHERE source = 'IMPORTED' AND entry_id LIKE 'seed-%'")
+        db.execute("""UPDATE ledger_metadata SET opening_balance = 124000
+                      WHERE EXISTS (SELECT 1 FROM ledger_entries WHERE source = 'BANK')""")
+        db.execute("PRAGMA user_version = 2")
 
 
 def profile(db):
-    return db.execute("SELECT name, activity FROM demo_profile WHERE id = 1").fetchone()
+    return db.execute("SELECT name, activity, cpf_checked FROM demo_profile WHERE id = 1").fetchone()
 
 
 def register(db, lines):
@@ -71,22 +82,26 @@ def register(db, lines):
         db.execute("BEGIN IMMEDIATE")
         existing = profile(db)
         if existing:
-            return ["unchanged" if existing == (name, activity) else "conflict"]
-        db.execute("INSERT INTO demo_profile (id, name, activity) VALUES (1, ?, ?)", (name, activity))
+            if existing[:2] != (name, activity):
+                return ["conflict"]
+            if not existing[2]:
+                db.execute("UPDATE demo_profile SET cpf_checked = 1 WHERE id = 1")
+            return ["unchanged"]
+        db.execute("INSERT INTO demo_profile (id, name, activity, cpf_checked) VALUES (1, ?, ?, 1)", (name, activity))
         return ["created"]
 
 
 def read_ledger(db):
     with db:
         db.execute("BEGIN")
-        revision, = db.execute("SELECT revision FROM ledger_metadata WHERE id = 1").fetchone()
+        revision, opening = db.execute("SELECT revision, opening_balance FROM ledger_metadata WHERE id = 1").fetchone()
         rows = db.execute(f"SELECT {ENTRY_COLUMNS} FROM ledger_entries ORDER BY sequence")
         lines = []
         for entry_id, date, description, cents, kind, source, delta, voided in rows:
             encoded = base64.b64encode(description.encode("utf-8")).decode("ascii")
             lines.append("\t".join((entry_id, date, encoded, str(cents), kind, source, str(delta),
                                     "true" if voided else "false")))
-        return [str(revision), *lines]
+        return [str(revision), str(opening), *lines]
 
 
 def change_ledger(db, lines, *, reset):
@@ -98,7 +113,7 @@ def change_ledger(db, lines, *, reset):
             return ["stale"]
         if reset:
             db.execute("DELETE FROM ledger_entries")
-            db.executemany(INSERT_ENTRY, map(entry_values, lines[1:]))
+            db.execute("UPDATE ledger_metadata SET opening_balance = 0 WHERE id = 1")
         else:
             for line in lines[1:]:
                 operation, value = line.split("\t", 1)
@@ -121,7 +136,7 @@ def run(database_path, action, lines):
                 initialize(db, lines)
                 return []
             case "profile":
-                return profile(db) or []
+                return [str(value) for value in profile(db) or []]
             case "register":
                 return register(db, lines)
             case "read_ledger":

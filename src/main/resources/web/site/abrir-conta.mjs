@@ -8,7 +8,12 @@ function show(result, focus = false) {
   form.hidden = result.registered;
   summary.hidden = !result.registered;
   if (result.registered) document.getElementById('opening-profile').textContent = result.profile.name;
-  status.textContent = '';
+  if (result.pendingCpf) {
+    form.elements.name.value = result.profile.name;
+    form.elements.activity.value = result.profile.activity;
+    form.elements.name.readOnly = form.elements.activity.readOnly = true;
+  }
+  status.textContent = result.pendingCpf ? 'Informe o CPF de teste para concluir seu cadastro.' : '';
   if (focus && result.registered) document.getElementById('opening-summary-title').focus();
 }
 
@@ -34,7 +39,10 @@ form.onsubmit = async event => {
   try {
     const response = await fetch('/api/demo/profile', { method: 'POST', body: new URLSearchParams(new FormData(form)) });
     const result = await response.json();
-    if (response.ok) show(result, true);
+    if (response.ok) {
+      form.elements.cpf.value = '';
+      show(result, true);
+    }
     else {
       status.textContent = result.error;
       retry.hidden = response.status !== 409;

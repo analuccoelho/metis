@@ -22,11 +22,15 @@ public record PassportDocument(String id, Instant issuedAt, YearMonth from, Year
                                           YearMonth from, YearMonth to, Clock clock) throws IOException {
         if (from.isBefore(DemoLedger.FIRST_MONTH) || to.isAfter(YearMonth.from(DemoLedger.REFERENCE_DATE))
                 || to.isBefore(from)) {
-            throw new IllegalArgumentException("Selecione um período entre junho e dezembro de 2026.");
+            throw new InvalidPeriod("Selecione um período entre junho e dezembro de 2026.");
         }
         var entries = ledger.snapshot(from, to);
-        if (entries.isEmpty()) throw new IllegalArgumentException("Nenhuma movimentação no período selecionado.");
+        if (entries.isEmpty()) throw new InvalidPeriod("Nenhuma movimentação no período selecionado.");
         return new PassportDocument(UUID.randomUUID().toString(), clock.instant(), from, to, profile, entries);
+    }
+
+    public static final class InvalidPeriod extends IllegalArgumentException {
+        InvalidPeriod(String message) { super(message); }
     }
 
     String payload(String issuerId) {

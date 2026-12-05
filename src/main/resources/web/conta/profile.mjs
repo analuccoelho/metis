@@ -3,6 +3,8 @@ export function setupProfile(api, go) {
   const form = document.getElementById('profile-form');
   const name = document.getElementById('profile-name');
   const activity = document.getElementById('profile-activity');
+  const cpf = document.getElementById('profile-cpf');
+  let pendingCpf = false;
   const summary = document.getElementById('profile-summary');
   const status = document.getElementById('profile-status');
   const retry = document.getElementById('profile-retry');
@@ -17,6 +19,13 @@ export function setupProfile(api, go) {
     document.getElementById('card-holder').textContent = name.toLocaleUpperCase('pt-BR');
     document.getElementById('profile-summary-name').textContent = name;
     document.getElementById('profile-summary-activity').textContent = activity;
+    pendingCpf = Boolean(result.pendingCpf);
+    if (pendingCpf) {
+      document.getElementById('profile-name').value = name;
+      document.getElementById('profile-activity').value = activity;
+      document.getElementById('profile-name').readOnly = true;
+      document.getElementById('profile-activity').readOnly = true;
+    }
     action.textContent = result.registered ? 'Meu perfil' : 'Cadastrar perfil';
     form.hidden = result.registered;
     summary.hidden = !result.registered;
@@ -28,7 +37,7 @@ export function setupProfile(api, go) {
     status.textContent = 'Carregando cadastro…';
     try {
       render(await api('/api/demo/profile'));
-      status.textContent = '';
+      status.textContent = pendingCpf ? 'Informe o CPF de teste para concluir seu cadastro.' : '';
     } catch (failure) {
       status.textContent = failure.message;
       retry.hidden = false;
@@ -47,10 +56,10 @@ export function setupProfile(api, go) {
 
     let focusAfterSave;
     saving = true;
-    name.readOnly = activity.readOnly = submit.disabled = true;
+    name.readOnly = activity.readOnly = cpf.readOnly = submit.disabled = true;
     status.textContent = 'Salvando cadastro…';
     try {
-      const result = await api('/api/demo/profile', { name: name.value, activity: activity.value });
+      const result = await api('/api/demo/profile', { name: name.value, activity: activity.value, cpf: cpf.value });
       render(result);
       form.reset();
       retry.hidden = true;
@@ -62,7 +71,8 @@ export function setupProfile(api, go) {
       focusAfterSave = retry.hidden ? submit : retry;
     } finally {
       saving = false;
-      name.readOnly = activity.readOnly = submit.disabled = false;
+      name.readOnly = activity.readOnly = pendingCpf;
+      cpf.readOnly = submit.disabled = false;
       if (document.getElementById('profile').classList.contains('active')) focusAfterSave?.focus();
     }
   };

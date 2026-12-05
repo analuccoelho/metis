@@ -55,7 +55,7 @@ public final class MetisHttpHandler implements HttpHandler {
             route(exchange);
         } catch (DemoLedger.Conflict | DemoProfileStore.AlreadyRegistered failure) {
             error(exchange, 409, failure.getMessage());
-        } catch (DemoProfile.Invalid failure) {
+        } catch (DemoProfile.Invalid | PassportDocument.InvalidPeriod failure) {
             error(exchange, 400, failure.getMessage());
         } catch (DateTimeParseException | NumberFormatException failure) {
             error(exchange, 400, "Confira a data e os valores informados.");
@@ -94,6 +94,11 @@ public final class MetisHttpHandler implements HttpHandler {
         }
 
         String input = readBody(exchange);
+        if (Set.of("/api/demo/pix", "/api/demo/manual", "/api/demo/void", "/api/passports/issue").contains(path)
+                && profiles.registered().isEmpty()) {
+            error(exchange, 409, "Conclua a abertura da conta com o CPF de teste antes de continuar.");
+            return;
+        }
         switch (path) {
             case "/api/demo/access" -> access(exchange, input);
             case "/api/passports/verify" -> verify(exchange, input);
@@ -119,7 +124,8 @@ public final class MetisHttpHandler implements HttpHandler {
                 ledger.voidManual(field(form(input), "id"));
                 json(exchange, ledger.state());
             }
-            case "/api/demo/import" -> json(exchange, "{\"imported\":" + ledger.importSeed() + ",\"state\":" + ledger.state() + "}");
+            case "/api/demo/import", "/api/open-finance/connect" ->
+                    error(exchange, 503, "Conexão com outros bancos indisponível. A Métis ainda precisa de uma instituição participante para receber os dados autorizados.");
             case "/api/demo/reset" -> {
                 ledger.reset();
                 json(exchange, ledger.state());
@@ -158,7 +164,7 @@ public final class MetisHttpHandler implements HttpHandler {
                     return;
                 }
                 var input = form(readBody(exchange));
-                boolean created = profiles.register(new DemoProfile(input.get("name"), input.get("activity")));
+                boolean created = profiles.register(new DemoProfile(input.get("name"), input.get("activity")), input.get("cpf"));
                 send(exchange, created ? 201 : 200, "application/json",
                         profileResponse().getBytes(StandardCharsets.UTF_8));
             }
@@ -167,9 +173,11 @@ public final class MetisHttpHandler implements HttpHandler {
     }
 
     private String profileResponse() throws IOException {
-        var profile = profiles.registered();
-        return "{\"registered\":" + profile.isPresent()
-                + ",\"profile\":" + profile.orElse(DemoProfile.SAMPLE).json() + "}";
+        var record = profiles.record();
+        boolean registered = record.map(SqliteDatabase.ProfileRecord::cpfChecked).orElse(false);
+        return "{\"registered\":" + registered
+                + (record.isPresent() && !registered ? ",\"pendingCpf\":true" : "")
+                + ",\"profile\":" + record.map(SqliteDatabase.ProfileRecord::profile).orElse(DemoProfile.SAMPLE).json() + "}";
     }
 
     private void verify(HttpExchange exchange, String input) throws Exception {
